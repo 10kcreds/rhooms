@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "cp ../rhooms-room.html public/room.html && cp ../kit/*.js public/kit/ && rm -rf public/vendor public/assets && cp -R ../vendor public/vendor && cp -R ../assets public/assets",
+    "sync": "mkdir -p public/kit && cp ../rhooms-room.html public/room.html && cp ../kit/*.js public/kit/ && rm -rf public/vendor public/assets && cp -R ../vendor public/vendor && cp -R ../assets public/assets",
     "dev": "npm run sync && wrangler dev",
     "deploy": "npm run sync && wrangler deploy"
   },
