@@ -15,6 +15,12 @@
 try{ if(localStorage.getItem('rhooms-epoch')!=='2026-12-10'){
   ['rhooms-voyage','rhooms-reaches','rhooms-beacon'].forEach(k=>localStorage.removeItem(k));
   localStorage.setItem('rhooms-epoch','2026-12-10'); } }catch(e){}
+/* 11 Dec 2026: a minted rhoom's progress, fetched from its save, is set down here, before any of the room reads it */
+try{ var P=JSON.parse(localStorage.getItem('rhooms-pending')||'null');
+  if(P&&P.keys&&P.mark){ Object.keys(P.keys).forEach(function(k){ if(/^rhooms-/.test(k)&&typeof P.keys[k]==='string') localStorage.setItem(k,P.keys[k]); });
+    localStorage.setItem('rhooms-sync',JSON.stringify(P.mark)); localStorage.setItem('rhooms-restored',String(P.mark.n));
+    if(!localStorage.getItem('rhooms-way')) localStorage.setItem('rhooms-way','wallet'); }   /* a restored rhoom opens straight into the room */
+  localStorage.removeItem('rhooms-pending'); }catch(e){}
 </script>
 <script>/* the door: how lit the room is (v) and how far out the camera sits (z); the room starts lit */
 window.RH_GATE={v:1,goal:1,rate:1.2,pulse:0,z:0,zv:0,zgoal:0};</script>
@@ -128,6 +134,7 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 #pomSlot{--nside:230px;--nring:17px}
 #sndSlot{--nside:232px;--nring:17px}
 #roomSlot{--nside:152px;--nring:11px}
+#wxSlot{--nside:190px;--nring:13px}
 #chatSlot{--nside:230px;--nring:17px}
 
 .neon{position:relative}
@@ -318,6 +325,31 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 #chatSlot{flex:1 1 0;min-height:0;display:flex;
   transition:flex-grow .45s var(--ease),margin-bottom .45s var(--ease)}
 #pomSlot,#sndSlot,#roomSlot,#chatSlot{margin-bottom:11px}
+/* space weather (11 Dec): a short market report, opened from the WEATHER line in the bearings */
+/* it opens on the left, above the bearings it came from (the rail on the right keeps its own modules) */
+#wxSlot{flex:none;width:min(340px,calc(100vw - 32px));max-height:min(540px,calc(100vh - 230px));display:flex;pointer-events:auto;margin-bottom:2px;
+  transition:max-height .45s var(--ease),margin-bottom .45s var(--ease)}
+#wxSlot.hid{max-height:0;margin-bottom:-9px;pointer-events:none}
+#wxSlot .mod{flex:1;display:flex;flex-direction:column;min-height:0;transform-origin:8% 100%}
+@media (max-width:880px){ #wxSlot{order:9;max-height:min(460px,calc(100vh - 260px));transform-origin:8% 0} #wxSlot .mod{transform-origin:8% 0} }
+#wxLvl{font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--live)}
+.wxb{overflow-y:auto;min-height:0;padding:4px 18px 16px;font-family:var(--mono)}
+.wxb .wx-now{margin:10px 0 0;font-size:17px;letter-spacing:.16em;color:var(--fg)}
+.wxb .wx-now i{font-style:normal;color:var(--live);margin-left:6px}
+.wxb .wx-say{margin:8px 0 0;font:300 9.5px/1.75 var(--mono);letter-spacing:.1em;color:var(--fg2)}
+.wxb .wx-c{list-style:none;margin:14px 0 0;padding:0;border-top:1px solid var(--hair)}
+.wxb .wx-c li{display:grid;grid-template-columns:40px 1fr 64px 64px;align-items:baseline;gap:6px;padding:8px 2px;border-bottom:1px solid var(--hair);
+  font-size:9px;letter-spacing:.12em;color:var(--dim);font-variant-numeric:tabular-nums}
+.wxb .wx-c li b{font-weight:400;font-size:10.5px;letter-spacing:.06em;color:var(--fg)}
+.wxb .wx-c li span{text-align:right}
+.wxb .wx-c li .u{color:#8FD8FF}
+.wxb .wx-c li .d{color:#FF9AA8}
+.wxb .wx-c li.hd{padding:6px 2px;font-size:7.5px;letter-spacing:.2em}
+.wxb .wx-how{margin:12px 0 0;font:300 8.5px/1.7 var(--mono);letter-spacing:.1em;color:var(--dim)}
+.wxb .cg{justify-content:flex-start;margin-top:14px}
+.wxb .wx-at{margin:6px 0 0;font:300 7.5px/1.4 var(--mono);letter-spacing:.18em;color:var(--dim)}
+#nav .wx .nk,#nav .wx .nv{cursor:pointer}
+#nav .wx:hover .nv b,#nav .wx .nv:hover b,#nav .wx .nk:hover + .nv b{color:#fff}
 #pomSlot.hid{margin-bottom:0}
 #roomSlot.hid{max-height:0;margin-bottom:0}
 #sndSlot.hid{flex-grow:0;margin-bottom:0}
@@ -408,6 +440,17 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 #nav i{font-style:normal;font-size:10px;letter-spacing:.06em;color:var(--live);text-shadow:0 0 9px color-mix(in srgb,var(--live) 65%,transparent)}
 #nav u{text-decoration:none;font-size:8px;color:var(--fg2);letter-spacing:.14em}
 @media (max-width:880px){ .lowleft{max-width:calc(100vw - 32px)} }
+/* space weather's line: the Coingecko mark as its icon, and a hover that says what it is */
+#nav .wx .nk,#nav .wx .nv{pointer-events:auto}
+#wxLab{position:fixed;z-index:60;top:12px;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));padding:12px 14px;border-radius:12px;
+  background:rgba(8,10,18,.82);border:1px solid var(--hair2);backdrop-filter:blur(12px);font:300 9px/1.5 var(--mono);letter-spacing:.1em;color:var(--fg2)}
+#wxLab b{display:block;font-weight:400;color:var(--fg);letter-spacing:.2em;margin-bottom:8px}
+#wxLab label{display:grid;grid-template-columns:70px 36px 1fr;align-items:center;gap:8px;margin:6px 0}
+#wxLab input{width:100%}
+#wxLab .wl-r{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+#wxLab button{font:inherit;letter-spacing:.12em;color:var(--fg2);background:rgba(255,255,255,.04);border:1px solid var(--hair);border-radius:999px;padding:4px 9px;cursor:pointer}
+#wxLab button.on{color:var(--fg);border-color:var(--hair2);background:rgba(255,255,255,.12)}
+#wxLab pre{margin:8px 0 0;white-space:pre-wrap;font:inherit;color:var(--dim);text-transform:none}
 #scanHint{position:fixed;z-index:6;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);
   font-family:var(--mono);font-size:9.5px;letter-spacing:.34em;color:var(--fg2);pointer-events:none;opacity:0;transition:opacity .6s;white-space:nowrap}
 #scanHint.on{opacity:1}
@@ -454,6 +497,16 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 .sg.hv{color:var(--fg2)}
 .sg.hv i.pt{opacity:1}
 #pomGo:disabled{opacity:.35;pointer-events:none}
+/* 11 Dec: once a place is picked, "set off" is the next step: a light runs round its edge until you go */
+@property --cue{syntax:'<angle>';inherits:false;initial-value:0deg}
+#pomGo.cue{position:relative;color:var(--fg);border-color:color-mix(in srgb,var(--live) 28%,transparent);
+  background:color-mix(in srgb,var(--live) 9%,transparent);box-shadow:0 0 16px -6px var(--live)}
+#pomGo.cue::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;
+  background:conic-gradient(from var(--cue),transparent 0deg 190deg,color-mix(in srgb,var(--live) 70%,transparent) 290deg,#fff 340deg,transparent 360deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+  animation:cueSpin 2.6s linear infinite}
+@keyframes cueSpin{to{--cue:360deg}}
+@media (prefers-reduced-motion:reduce){#pomGo.cue::before{animation:none;background:var(--live)}}
 
 /* the chart lives in the journey module now */
 .pomChart{flex:1 1 auto;min-height:160px;position:relative;margin:0 14px 12px;cursor:pointer}
@@ -669,6 +722,8 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 #reaches .r-row em{font-style:normal;font-size:7.5px;letter-spacing:.16em;color:var(--dim);margin-left:4px}
 #reaches .r-row.hv .nm span,#reaches .r-row:hover .nm span{color:var(--fg)}
 /* titans this rhoom discovered: the chart's gold diamond and a count */
+/* the rhoom's number, from the chain: one per rhoom, so two names can't be confused (11 Dec) */
+#reaches .r-row .nm em.r-no{flex:none;margin-left:-5px;font-size:10px;letter-spacing:.06em;color:var(--dim);font-variant-numeric:tabular-nums}
 #reaches .r-ti{display:inline-flex;align-items:center;gap:5px;flex:none;margin-left:-3px;font-weight:400;font-size:9.5px;letter-spacing:.04em;color:#FFD98A;font-variant-numeric:tabular-nums}
 #reaches .r-ti::before{content:"";width:5px;height:5px;border:1px solid rgba(255,217,138,.85);transform:rotate(45deg)}
 #reaches .r-you{font-weight:400;font-size:7px;letter-spacing:.18em;color:var(--fg);border:1px solid var(--hair2);border-radius:999px;padding:2px 7px;flex:none}
@@ -963,6 +1018,36 @@ body.entering .rail{transition-delay:.35s} body.entering .lowleft{transition-del
 /* opened over the door, it borrows the door's hue at that moment */
 body.gated .ab .d-mark .rh::after{--ga:hsl(var(--gh,200) 100% 64%);background:var(--ga);box-shadow:0 0 10px var(--ga),0 0 22px var(--ga)}
 .ab-eli{margin:16px 0 0;font:300 10px/1.8 var(--mono);letter-spacing:.12em;color:var(--fg)}
+/* "what is rhooms?" on the door: the way in for someone new, so it reads as a button (10 Dec) */
+.d-what{display:inline-flex;align-items:center;gap:8px;margin:14px 0 2px;padding:8px 16px;border-radius:999px;cursor:pointer;
+  font:400 9px/1 var(--mono);letter-spacing:.22em;color:var(--fg);
+  background:color-mix(in srgb,var(--ga) 9%,rgba(255,255,255,.02));border:1px solid color-mix(in srgb,var(--ga) 42%,transparent);
+  box-shadow:0 0 16px color-mix(in srgb,var(--ga) 18%,transparent);transition:background .25s,border-color .25s,box-shadow .25s,transform .25s var(--ease)}
+.d-what:hover,.d-what:focus-visible{outline:none;background:color-mix(in srgb,var(--ga) 16%,rgba(255,255,255,.03));
+  border-color:color-mix(in srgb,var(--ga) 70%,transparent);box-shadow:0 0 22px color-mix(in srgb,var(--ga) 32%,transparent)}
+.d-what:active{transform:scale(.97)}
+/* credits: on the door's foot and in the about card */
+.cred{font:300 8px/1.4 var(--mono);letter-spacing:.2em;color:var(--dim);text-align:center}
+.cred p{margin:0;display:flex;align-items:center;justify-content:center;gap:8px 10px;flex-wrap:wrap}
+/* narrow: two by two, so no credit is left alone on a line */
+.ab .cred p{display:grid;grid-template-columns:auto auto;justify-content:center;justify-items:center;gap:10px 18px}
+.ab .cred .dot{display:none}
+@media (max-width:640px){.dslot{bottom:max(9vh,calc(env(safe-area-inset-bottom,0px) + 66px))}#doorCred p{display:grid;grid-template-columns:auto auto;justify-content:center;justify-items:center;gap:10px 18px}#doorCred .dot{display:none}}
+.cred a{display:inline-flex;align-items:center;gap:5px;color:var(--fg2);text-decoration:none;transition:color .2s}
+.cred a:hover,.cred a:focus-visible{outline:none;color:var(--fg)}
+.cred .hn{color:var(--live);text-transform:none!important;letter-spacing:.12em;font-weight:400}
+.cred .dot{opacity:.45}
+.cred .g{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ab .cred{letter-spacing:.14em}
+
+/* the four marks: one size, one gap */
+.cred .ic{width:14px;height:14px;flex:none;display:block}
+.cred .pf{border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.18)}
+.cred .cgl{gap:5px}
+.cred .g{gap:7px}
+.ab .cred{margin-top:18px}
+#doorCred{position:absolute;left:0;right:0;bottom:max(14px,calc(env(safe-area-inset-bottom,0px) + 10px));padding:0 16px;pointer-events:auto}
+.dslot{bottom:max(9vh,calc(env(safe-area-inset-bottom,0px) + 46px))}
 .ab-list{list-style:none;margin:18px 0 0;padding:0;text-align:left;border-top:1px solid var(--hair)}
 .ab-list li{padding:11px 2px;border-bottom:1px solid var(--hair)}
 .ab-list b{display:block;font:400 9.5px/1.3 var(--mono);letter-spacing:.22em;color:var(--live)}
@@ -1168,9 +1253,21 @@ body.asleep *{animation-play-state:paused!important}
       <li><b>sound to focus</b><span>a detailed mixer of ambience and music. shape the sound that keeps you in.</span></li>
       <li><b>quiet by design</b><span>minimal on purpose. nothing to scroll, nothing to set up.</span></li>
     </ul>
+    <div class="cred" id="aboutCred">
+      <p><span class="g">built by <a href="https://x.com/defikid" target="_blank" rel="noopener"><img class="ic pf" src="/assets/defikid.jpg?v=1" alt=""><span class="hn">@defikid</span></a></span>
+        <span class="dot">·</span><span class="g">powered by <a href="https://solana.com" target="_blank" rel="noopener"><svg class="ic" viewBox="-1 -3 24 24" aria-hidden="true">
+        <defs><linearGradient id="solg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9945FF"/><stop offset="1" stop-color="#14F195"/></linearGradient></defs>
+        <path fill="url(#solg)" d="M4 0h18l-4 4H0zM0 7h18l4 4H4zM4 14h18l-4 4H0z"/></svg>solana</a></span>
+        <span class="dot">·</span><span class="g">data by <a class="cgl" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener"><img class="ic cgi" src="/assets/cg-symbol.svg?v=1" alt=""><img class="cgw" src="/assets/cg-wordmark.png?v=1" alt="CoinGecko"></a></span>
+        <span class="dot">·</span><span class="g">built on <a href="https://threejs.org" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" aria-hidden="true">
+        <path d="M1.5 14.5 6 1.5l8.5 13z M3.75 8 10.25 8 8 14.5z M2.6 11.25l3.1-.1-1.4 3.35 M4.9 4.75h2.3 l-1.15 3.25"/></svg>three.js</a></span></p>
+    </div>
     <button class="d-back" type="button" id="abX">close</button>
   </section>
 </div>
+<script>/* the same credits at the foot of the door */
+(function(){ var c=document.getElementById('aboutCred'), d=document.getElementById('door'); if(!c||!d) return;
+  var f=document.createElement('div'); f.className='cred'; f.id='doorCred'; f.innerHTML=c.innerHTML.replace('id="solg"','id="solg2"').replace('url(#solg)','url(#solg2)'); d.appendChild(f); })();</script>
 <div class="pill glass" id="idPill">
   <div class="brand"><span class="rh"></span><span class="wordmark">rhooms</span></div>
   <div class="slug"><input id="roomName" value="peach-static" maxlength="32" spellcheck="false" autocomplete="off"
@@ -1319,6 +1416,16 @@ body.asleep *{animation-play-state:paused!important}
     <div class="rkd"><b id="rDist">0.00 ly</b> · <span id="rKind"></span></div>
 </div>
 <div class="lowleft">
+  <div id="wxSlot" class="hid">
+    <section class="mod glass hid" id="wxMod" aria-hidden="true" aria-label="Space weather">
+      <header class="ch">
+        <h2>space weather</h2><span id="wxLvl"></span>
+        <div class="sp"></div>
+        <button class="fold" id="wxHide" aria-label="Hide space weather"></button>
+      </header>
+      <div class="wxb" id="wxBody"></div>
+    </section>
+  </div>
   <canvas id="wave" aria-hidden="true"></canvas>
   <section class="navp" aria-label="Where the rhoom is">
     <div id="nav" aria-live="off"></div>
@@ -1497,7 +1604,7 @@ body.asleep *{animation-play-state:paused!important}
   </div>
 </div>
 
-<script>(function(){ var b=location.protocol==='file:'?'kit/':'/kit/', q=location.protocol==='file:'?'':'?v=27';
+<script>(function(){ var b=location.protocol==='file:'?'kit/':'/kit/', q=location.protocol==='file:'?'':'?v=30';
   document.write('<script src="'+b+'world3.js'+q+'"><\/script><script src="'+b+'worlds.js'+q+'"><\/script>'); })();</script>
 <script>/* three.js comes from our own server, so the room does not depend on a CDN being up; opened as a file, from the CDN */
 (function(){ var f=location.protocol==='file:', b=f?'https://cdn.jsdelivr.net/npm/three@0.160.1/':'/vendor/three-0.160.1/';
@@ -3152,6 +3259,56 @@ KEYS.forEach(k=>{
   document.getElementById(k+'Hide').addEventListener('click',()=>fold(k,false));
   orbs[k].addEventListener('click',()=>fold(k,true));
 });
+/* ============================================================ space weather's panel (11 Dec 2026)
+   Opened from the WEATHER line in the bearings: what the sky is saying, in plain words, the three coins it reads,
+   and where the numbers come from. Shares the rail with the other modules, one at a time. */
+const WxPanel=(()=>{
+  const slot=document.getElementById('wxSlot'), mod=document.getElementById('wxMod'), body=document.getElementById('wxBody'), lvl=document.getElementById('wxLvl');
+  slot.classList.add('neon'); slot.insertAdjacentHTML('beforeend',NEON);
+  let open=false, t=0;
+  const pct=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%';
+  const usd=v=>'$'+(v>=1000?Math.round(v).toLocaleString('en-US'):v>=1?v.toFixed(2):v.toPrecision(3));
+  const ARW={up:'↑',down:'↓',level:'→'};
+  function says(d){
+    const L={calm:'markets are calm right now',restless:'markets are restless right now',storm:'markets are volatile right now'}[d.level];
+    const D={up:', and rising',down:', and falling',level:', moving sideways'}[d.dir];
+    const h=d.detail;
+    let s=L+D+'. over the last hour prices moved '+pct(h.h1)+' ('+pct(h.h4)+' over four hours, '+pct(h.h24)+' over the day).';
+    if(h.jumpy>=1.3) s+=' hourly price swings are about '+h.jumpy.toFixed(1)+'x their usual size today.';
+    else if(h.jumpy<=0.8) s+=' price swings are quieter than usual today.';
+    if(d.market) s+=' the whole crypto market is $'+(d.market.cap/1e12).toFixed(2)+' trillion, '+pct(d.market.d24)+' on the day.';
+    return s;
+  }
+  function paint(){
+    const W=window.RH_WX_STATE; if(!W) return;
+    const d=W.view();
+    if(!d){ body.innerHTML='<p class="wx-say">listening for the market…</p>'; lvl.textContent=''; return; }
+    lvl.textContent=d.level+' '+ARW[d.dir];
+    const ago=Math.max(0,Math.round((Date.now()-d.at)/60000));
+    body.innerHTML='<p class="wx-now">'+d.level+'<i>'+ARW[d.dir]+'</i></p>'+
+      '<p class="wx-say">'+says(d)+'</p>'+
+      (d.coins&&d.coins.length?'<ul class="wx-c"><li class="hd"><span style="text-align:left">coin</span><span style="text-align:left">price</span><span>1h</span><span>24h</span></li>'+
+        d.coins.map(c=>'<li><b>'+c.sym+'</b><b>'+usd(c.price)+'</b><span class="'+(c.h1>0?'u':c.h1<0?'d':'')+'">'+pct(c.h1)+'</span><span class="'+(c.h24>0?'u':c.h24<0?'d':'')+'">'+pct(c.h24)+'</span></li>').join('')+'</ul>':'')+
+      '<p class="wx-how">the sky reads bitcoin, ether and solana together, mostly the last hour, with the last four hours and the day lightly weighted. '+
+        'steady prices keep it calm. when they move, auroras come: green, blue and violet as markets rise, red as they fall, and the galaxy darkens. '+
+        'it rests while you travel.</p>'+
+      '<p class="cg">market price data powered by <a class="cgl" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">'+
+        '<img class="cgi" src="/assets/cg-symbol.svg?v=1" alt=""><img class="cgw" src="/assets/cg-wordmark.png?v=1" alt="CoinGecko"></a></p>'+
+      '<p class="wx-at">'+(d.sim?'lab · simulated':'read '+(ago<1?'just now':ago+' min ago')+' · every 5 minutes')+'</p>';
+  }
+  function set(v){
+    open=v; shown.wx=v;
+    slot.classList.toggle('hid',!v); mod.classList.toggle('hid',!v); mod.setAttribute('aria-hidden',v?'false':'true');
+    clearInterval(t); if(v){ paint(); t=setInterval(paint,5000); }
+    onLayout();
+  }
+  function show(){
+    set(!open); Snd.swish(open);
+  }
+  document.getElementById('wxHide').addEventListener('click',()=>{ set(false); Snd.swish(false); });
+  document.getElementById('nav').addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('.wx')) show(); });
+  return {show,paint};
+})();
 /* sound opens full size, in the log's frame: the visuals on the left, the controls beside them */
 const SoundBox=(()=>{
   const root=document.getElementById('sound'), vslot=root.querySelector('.vslot'), vmod=root.querySelector('.sx');
@@ -3295,6 +3452,7 @@ const Wallet=(()=>{
   }
   function keep(o){
     st=o; try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){}
+    setTimeout(()=>{ try{ window.RH_SYNC&&window.RH_SYNC.start(); }catch(e){} },0);
     if(NET&&NET.ws) try{ NET.ws.close(); }catch(e){}   /* comms reconnect, this time with the (new) pass */
   }
   function connect(){ if(!busy) busy=go().finally(()=>{ busy=null; }); return busy; }
@@ -3384,6 +3542,83 @@ const Wallet=(()=>{
     get holds(){ return !!(st&&st.rhooms&&st.rhooms.length); },
     short:w=>w.slice(0,4)+'…'+w.slice(-4)};
 })();
+/* ============================================================ the rhoom's save (11 Dec 2026)
+   A minted rhoom's progress lives under the rhoom on the server, so it opens the same on any device and goes
+   with the rhoom if it changes hands. Signed in, this page asks for the save, then sends what changed every
+   minute and when it is hidden. First time on a device, or another device saved since: whichever copy holds
+   more focus wins; if it's the saved one, it is set down and the page opens again on it. Free rhooms stay here. */
+const Sync=(()=>{
+  const KEYS=['rhooms-voyage','rhooms-room','rhooms-mix','rhooms-name','rhooms-hue','rhooms-reaches','rhooms-beacon'];
+  const get=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
+  const bundle=()=>{ const o={}; KEYS.forEach(k=>{ const v=get(k); if(v!=null) o[k]=v; }); return o; };
+  let mark=null; try{ mark=JSON.parse(get('rhooms-sync')||'null'); }catch(e){}
+  const setMark=m=>{ mark=m; try{ localStorage.setItem('rhooms-sync',JSON.stringify(m)); }catch(e){} };
+  /* the totals a rhoom wears in wallets: focus hours, light-years (not counting night drift), worlds, titans */
+  function stats(b){
+    let v=null; try{ v=JSON.parse(b['rhooms-voyage']||'null'); }catch(e){}
+    if(!v||typeof v!=='object') return {focus:0,sum:{h:0,ly:0,worlds:0,titans:0,found:0}};
+    const T=Array.isArray(v.trail)?v.trail:[], drift=t=>!!t.drift||t.kind==='drift';
+    let ly=+v.ly||0, prev=0; T.forEach(t=>{ const l=+t.l||0; if(drift(t)) ly-=Math.max(0,l-prev); prev=l; });
+    const focus=Math.max(0,+v.focus||0);
+    return {focus,sum:{h:Math.round(focus/6)/10,ly:Math.round(Math.max(0,ly)*100)/100,
+      worlds:T.filter(t=>!drift(t)&&!t.short).length,titans:T.filter(t=>t.rare).length,found:T.filter(t=>t.disc).length}};
+  }
+  async function pack(o){
+    const z=new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('gzip'));
+    const u=new Uint8Array(await new Response(z).arrayBuffer()); let t='';
+    for(let i=0;i<u.length;i+=32768) t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+    return btoa(t);
+  }
+  async function unpack(b){
+    const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+    return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  }
+  const post=(what,body)=>fetch('/save/'+what,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+    .then(r=>r.json()).catch(()=>null);
+  const can=()=>!!(NET&&Wallet.holds&&Wallet.pass&&window.CompressionStream);
+  let last='', busy=false, on=false, timer=0;
+  async function push(force){
+    if(!on||busy||!can()) return;
+    const b=bundle(), s=JSON.stringify(b);
+    if(!force&&s===last) return;
+    busy=true;
+    try{
+      const st=stats(b), r=await post('put',{pass:Wallet.pass,base:mark&&mark.n?mark.at:0,focus:st.focus,sum:st.sum,data:await pack(b)});
+      if(r&&r.at){ setMark({n:r.n,at:r.at}); last=s; }
+      /* r.conflict: another device saved more focus since; this page takes that copy the next time it opens */
+    }catch(e){}
+    busy=false;
+  }
+  async function start(){
+    if(on||!can()) return;
+    on=true;
+    const r=await post('get',{pass:Wallet.pass,since:mark&&mark.n?mark.at:0});
+    if(!r||!r.n){ on=false; return; }                         /* not minted, or the chain didn't answer: stay as is */
+    if(mark&&mark.n!==r.n) mark=null;                         /* this browser last saved a different rhoom */
+    if(r.none) await push(true);                              /* the rhoom's first save: this browser's progress */
+    else if(r.same) await push(false);                        /* in step: send anything that changed here */
+    else {
+      const here=bundle();
+      if(stats(here).focus>r.focus+0.5) await push(true);     /* this device holds more: it becomes the save */
+      else {
+        let keys=null; try{ keys=await unpack(r.data); }catch(e){}
+        if(!keys){ on=false; return; }
+        const put={}; KEYS.forEach(k=>{ if(typeof keys[k]==='string'&&keys[k]!==here[k]) put[k]=keys[k]; });
+        if(!Object.keys(put).length){ setMark({n:r.n,at:r.at}); last=JSON.stringify(here); }
+        else{ try{ localStorage.setItem('rhooms-pending',JSON.stringify({keys:put,mark:{n:r.n,at:r.at}})); location.reload(); }catch(e){} return; }
+      }
+    }
+    clearInterval(timer); timer=setInterval(()=>push(false),60000);
+  }
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) push(false); });
+  /* just opened on a save from the rhoom: say so, once */
+  const back=get('rhooms-restored');
+  if(back){ try{ localStorage.removeItem('rhooms-restored'); }catch(e){}
+    setTimeout(()=>bubble({sys:'welcome back',at:stamp()}),1500); }
+  return {start,push};
+})();
+window.RH_SYNC=Sync;
+setTimeout(()=>Sync.start(),2500);
 /* the galaxy kit reports this rhoom on scans only with a pass that holds a rhoom (minted only, 10 Dec) */
 Object.defineProperty(window,'RH_PASS',{get:()=>Wallet.holds?(Wallet.pass||''):''});
 /* the chat's own button while this rhoom can't talk: connect, or (connected, no rhoom yet) mint */
@@ -3569,20 +3804,20 @@ const Door=(()=>{
     const my=++run;
     G.goal=0.08;
     show(MARK+'<p class="d-sub">a pomodoro from the future</p>'+
-      '<button class="d-back" type="button" id="dHow">how it works</button>'+
-      '<button class="d-btn" type="button" id="dGo"><span>open a rhoom</span></button>'+
+      '<button class="d-what" type="button" id="dHow">what is rhooms?</button>'+
+      '<button class="d-alt" type="button" id="dGo">open a rhoom</button>'+
       '<p class="d-foot">free · kept in this browser</p>'+
       '<div class="d-or">or</div>'+
-      '<button class="d-alt" type="button" id="dWal">connect wallet</button>'+
-      '<p class="d-foot">own your rhoom · open it anywhere</p>');
+      '<button class="d-btn" type="button" id="dWal"><span>connect wallet</span></button>'+
+      '<p class="d-foot">mint your rhoom · open it anywhere</p>');
     $('dGo').onclick=e=>{ fire(e.currentTarget); setTimeout(()=>{ if(my===run) note(); },300); };
     $('dHow').onclick=()=>About.open();
     $('dWal').onclick=async e=>{
-      const b=e.currentTarget; fire(b); b.disabled=true; b.textContent='check your wallet';
+      const b=e.currentTarget; fire(b); b.disabled=true; b.innerHTML='<span>check your wallet</span>';
       try{
         const s=await Wallet.connect(); if(my!==run) return;
         if(s.rhooms.length) held(s); else none(s);
-      }catch(x){ if(my!==run) return; b.disabled=false; b.textContent='connect wallet';
+      }catch(x){ if(my!==run) return; b.disabled=false; b.innerHTML='<span>connect wallet</span>';
         const f=b.nextElementSibling; if(f) f.textContent=String(x&&x.message||x).toLowerCase(); }
     };
   }
@@ -4592,6 +4827,7 @@ const Journey=(()=>{
     goEl.textContent=trip()?'resume':'set off';
     goEl.setAttribute('aria-pressed',trip()&&S.run?'true':'false');
     goEl.disabled=!trip()&&!n;
+    goEl.classList.toggle('cue',!guest&&!trip()&&!!n);
     stopEl.hidden=!(trip()||S.mode==='break')||guest; goEl.hidden=guest||(S.mode==='break'&&!n)||(trip()&&S.run); if(scanEl) scanEl.hidden=guest||trip();
     typeEl.classList.toggle('sig',!trip());
     pomMode=S.mode; pomRun=S.run;
@@ -6211,7 +6447,7 @@ const Journey=(()=>{
       '<div class="r-row'+(r.rank===1?' top':'')+(r.me?' me':'')+'" data-i="'+i+'" style="--d:'+d+';--h:'+r.hex+'">'+
       (r.rank===1?'<span class="r-ring"></span><span class="r-ring soft"></span>':'')+
       '<span class="rk">'+r.rank+'</span>'+
-      '<span class="nm"><i></i><span>'+esc(r.name)+'</span>'+(r.t?'<b class="r-ti" title="'+r.t+' titan'+(r.t>1?'s':'')+' discovered">'+r.t+'</b>':'')+(r.me?'<b class="r-you">you</b>':'')+'</span>'+
+      '<span class="nm"><i></i><span>'+esc(r.name)+'</span>'+(r.num?'<em class="r-no">· #'+r.num+'</em>':'')+(r.t?'<b class="r-ti" title="'+r.t+' titan'+(r.t>1?'s':'')+' discovered">'+r.t+'</b>':'')+(r.me?'<b class="r-you">you</b>':'')+'</span>'+
       '<span class="ly"><b data-n="'+r.ly+'" data-f="ly" data-d="'+d+'">0</b><em>ly</em></span>'+
       '<span class="hr"><b data-n="'+r.h+'" data-f="h" data-d="'+d+'">0</b><em>h</em></span></div>';
   }
@@ -6457,7 +6693,9 @@ const Journey=(()=>{
     /* the galaxy view (kit/voyage.js) reads where the room is and drives the scan through these */
     get from(){ return S.from; }, get nav(){ return S; }, get hist(){ return hist; }, get total(){ return S.dest?S.dest.min*60:0; },
     here, sigOf, courseSig, scan, addSig, save, D3, lyTxt, kindTxt, nameOf, TITAN,
-    choose(i){ if(!guest) choose(i); }, setOff(){ setOff(); }, stop(){ stop(); },
+    /* a place picked out in the view (or by key) brings the journey up, so "set off" is right there (11 Dec);
+       the other signals are in it too, for anyone who'd rather pick by sound or length */
+    choose(i){ if(guest) return; choose(i); if(S.chosen>=0&&!trip()&&!shown.pom) fold('pom',true); }, setOff(){ setOff(); }, stop(){ stop(); },
     paint(){ paintSig(); ui(); }, signal(d){ signal(d); }
   };
 
@@ -6483,7 +6721,7 @@ if(THREE){
   }catch(e){ window.RH_FX=null; }
   window.THREE_NS=THREE;
   const kitBase=location.protocol==='file:'?'kit/':'/kit/';
-  const loadKit=src=>new Promise(res=>{ const s=document.createElement('script'); s.src=kitBase+src+(location.protocol==='file:'?'':'?v=27');
+  const loadKit=src=>new Promise(res=>{ const s=document.createElement('script'); s.src=kitBase+src+(location.protocol==='file:'?'':'?v=30');
     s.onload=()=>res(true); s.onerror=()=>res(false); document.head.appendChild(s); });
   await Promise.all([loadKit('ships.js'),loadKit('planets.js'),loadKit('voyage.js')]);
   loadKit('grow.js');   /* how grown the rhoom is: picked in the room module (kit/grow.js) */
@@ -6541,7 +6779,9 @@ function boot(THREE){
   }
 
   /* --- the void --- */
-  const starU={uTime:{value:0},uScale:{value:600},uZ:{value:1},map:{value:GLOW}};
+  const starU={uTime:{value:0},uScale:{value:600},uZ:{value:1},uWx:{value:0},map:{value:GLOW}};
+  /* space weather's hold on the sky (11 Dec): energy 0..1, mood -1..1, both already eased; 0 when it's off */
+  const SKYWX={e:0,m:0};
   /* The far stars. Each is a tiny hot core in a faint halo of its own colour, after
      the cached-gradient stars in a pen the host liked: drawn with additive light so
      neighbours sum softly. Depth: the further a star, the dimmer, smaller and bluer
@@ -6577,13 +6817,16 @@ function boot(THREE){
       uniforms:starU,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
       vertexShader:`
         attribute vec3 tint; attribute float phase; attribute float speed; attribute float psize; attribute float depth; attribute float pulse;
-        uniform float uTime; uniform float uScale; uniform float uZ;
+        uniform float uTime; uniform float uScale; uniform float uZ; uniform float uWx;
         varying vec3 vCore; varying vec3 vHalo; varying float vH; varying float vCR;
         void main(){
           float drift = 1.0, swell = 0.0;
-          if(speed > 0.0){
-            drift = 0.82 + 0.18 * sin(uTime * speed * 2.3 + phase * 3.0);
-            swell = pow(0.5 + 0.5 * sin(uTime * speed + phase), 7.0);
+          /* space weather: a restless market wakes more of the far stars, and they swell sooner */
+          float sp = speed;
+          if(sp == 0.0 && fract(phase * 7.13) < uWx * 0.45) sp = (0.3 + 1.1 * uWx) * (0.5 + 0.5 * fract(phase * 3.7));
+          if(sp > 0.0){
+            drift = (0.82 - 0.12 * uWx) + (0.18 + 0.12 * uWx) * sin(uTime * sp * 2.3 + phase * 3.0);
+            swell = pow(0.5 + 0.5 * sin(uTime * sp + phase), 7.0);
           }
           float breath = 0.0;
           if(pulse > 0.0){
@@ -6671,6 +6914,132 @@ function boot(THREE){
       blending:THREE.AdditiveBlending,depthWrite:false,opacity:o,fog:false}));
     sp.position.set(x,y,z); sp.scale.set(s,s,1); sp.userData.o=o; scene.add(sp); clouds.push(sp);
   });
+  /* ============================================================ space weather (11 Dec 2026)
+     The sky reads the crypto market (Coingecko, through /weather): restless markets wake the stars, bring a faint
+     aurora and more falling stars; the nebula leans cool when the market rises, warm and hazier when it falls.
+     Everything eases over a minute or two, and it all rests while the rhoom is on a journey. A line in the
+     bearings says it plainly: WEATHER · CALM ↑. Live in the room since 11 Dec; tuned in weather-lab.html. */
+  const WX_LIVE=true;
+  const Wx=(()=>{
+    const LAB=!!window.RH_WX_LAB, ON=LAB||WX_LIVE;
+    const st={want:{m:0,e:0},cur:{m:0,e:0},act:0,data:null,manual:false,trip:false,fast:false};
+    /* the palettes (low edge, middle, top of a curtain): rising is the northern lights' green, blue and violet;
+       falling is red; level but busy, blue-violet */
+    const C=v=>new THREE.Color(v[0],v[1],v[2]);
+    const PAL={up:[C([0.12,1.0,0.5]),C([0.1,0.55,1.0]),C([0.62,0.3,1.0])],
+      down:[C([1.0,0.1,0.12]),C([0.72,0.04,0.16]),C([0.42,0.04,0.32])],
+      level:[C([0.25,0.5,1.0]),C([0.45,0.35,1.0]),C([0.6,0.3,0.92])]};
+    const base=clouds.map(c=>c.material.color.clone()), NAVY=new THREE.Color(0x0B1240);
+    const bg0=scene.background.clone(), fog0=scene.fog.color.clone(), DEEP=new THREE.Color(0x010103);
+    /* the aurora: ribbons of curtain light wrapping the whole sky, each with a sharp lower edge that fades upward,
+       folding and breaking along its length, drifting slowly. Drawn on the inside of a sphere round everything */
+    const auU={uT:{value:0},uA:{value:0},uLo:{value:new THREE.Color()},uMid:{value:new THREE.Color()},uHi:{value:new THREE.Color()}};
+    const aurora=new THREE.Mesh(new THREE.SphereGeometry(165,96,48),new THREE.ShaderMaterial({
+      uniforms:auU,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide,fog:false,
+      vertexShader:`varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader:`
+        varying vec3 vDir; uniform float uT; uniform float uA; uniform vec3 uLo; uniform vec3 uMid; uniform vec3 uHi;
+        float w(float x){ return 0.5 + 0.5 * sin(x); }
+        /* one ribbon: x = its light, y = how far up the curtain (0 at the lower edge) */
+        vec2 ribbon(float lon, float lat, float off, float t){
+          float c = off + 0.16 * sin(lon * 2.0 + t * 0.021 + off * 5.0) + 0.07 * sin(lon * 5.0 - t * 0.017 + off * 9.0);
+          float d = lat - c;
+          float prof = d < 0.0 ? exp(-d * d / 0.002) : exp(-d / 0.26);
+          float fold = 0.5 + 0.5 * w(lon * 9.0 + sin(lon * 3.0 + t * 0.05) * 2.2 + off * 4.0);
+          float rays = 0.6 + 0.4 * w(lon * 140.0 + sin(lon * 17.0 + t * 0.09) * 6.0);
+          float gate = smoothstep(0.05, 0.6, w(lon * 1.0 - t * 0.012 + off * 3.0)) * (0.65 + 0.35 * w(lon * 4.0 + t * 0.02 + off));
+          return vec2(prof * fold * rays * gate, clamp(d / 0.5, 0.0, 1.0));
+        }
+        vec3 tint(float u){ return u < 0.5 ? mix(uLo, uMid, u * 2.0) : mix(uMid, uHi, u * 2.0 - 1.0); }
+        void main(){
+          vec3 d = normalize(vDir);
+          float lat = asin(clamp(d.y, -1.0, 1.0)), lon = atan(d.z, d.x);
+          vec2 a = ribbon(lon, lat, 0.38, uT), b = ribbon(lon + 1.7, lat, 0.0, uT * 1.1), c = ribbon(lon + 3.1, lat, -0.38, uT * 0.9),
+               e = ribbon(lon + 4.4, lat, -0.72, uT * 1.05);
+          vec3 col = tint(a.y) * a.x * 0.8 + tint(b.y) * b.x + tint(c.y) * c.x + tint(e.y) * e.x * 0.9;
+          gl_FragColor = vec4(col * uA, 1.0);
+        }`}));
+    aurora.visible=false; aurora.renderOrder=-2; scene.add(aurora);
+    const lerp3=(a,b,k,o)=>o.copy(a).lerp(b,k);
+    const tmp=[new THREE.Color(),new THREE.Color(),new THREE.Color()];
+    function pull(){
+      if(!ON||st.manual) return;
+      fetch(window.RH_WX_SRC||'/weather',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+        if(!d||typeof d.mood!=='number') return;
+        st.data=d; if(!st.manual){ st.want.m=d.mood; st.want.e=d.energy; }
+        if(LAB) lab.show();
+      }).catch(()=>{});
+    }
+    if(ON){ pull(); setInterval(pull,5*60*1000); }
+    const word=e=>e<0.34?'calm':e<0.67?'restless':'storm', arrow=m=>m>0.2?'↑':m<-0.2?'↓':'→';
+    function tick(dt,t){
+      if(!ON) return;
+      const J=window.RH_J, trip=st.trip||!!(J&&J.mode==='trip');
+      /* the market moves the sky slowly; a journey sets it to rest within a few seconds */
+      const k=1-Math.exp(-dt/(st.fast?8:75));
+      st.cur.m+=(st.want.m-st.cur.m)*k; st.cur.e+=(st.want.e-st.cur.e)*k;
+      st.act+=((trip?0:1)-st.act)*(1-Math.exp(-dt/8));
+      const E=st.cur.e*st.act, M=st.cur.m*st.act;
+      SKYWX.e=E; SKYWX.m=M; starU.uWx.value=E;
+      /* activity: nothing while calm; from restless up it builds. Direction picks the palette and the galaxy's depth */
+      const act=Math.pow(Math.max(0,(E-0.22)/0.78),1.25), up=Math.max(0,M), dn=Math.max(0,-M);
+      const U=Math.min(1,up*1.4), D=Math.min(1,dn*1.4);
+      for(let i=0;i<3;i++){ tmp[i].copy(PAL.level[i]).lerp(PAL.up[i],U).lerp(PAL.down[i],D); }
+      auU.uLo.value.copy(tmp[0]); auU.uMid.value.copy(tmp[1]); auU.uHi.value.copy(tmp[2]);
+      const A=act*(1.25+0.3*U+1.0*D);   /* red reads dimmer than green: the falling aurora gets more light */
+      auU.uA.value=A; auU.uT.value=t; aurora.visible=A>0.003;
+      aurora.position.copy(camera.position);   /* the sky goes where you go: always round you, never an object out there */
+      /* falling: the galaxy sinks to a deeper black and navy; the nebula dims and cools */
+      const Dk=act*D;
+      scene.background.copy(bg0).lerp(DEEP,0.85*Dk); scene.fog.color.copy(fog0).lerp(DEEP,0.85*Dk);
+      clouds.forEach((c,i)=>{ c.material.color.copy(base[i]).lerp(NAVY,0.55*Dk);
+        c.userData.wx=(1+0.25*act*U)*(1-0.6*Dk); });
+    }
+    /* what the panel shows: the live reading, or in the lab's manual mode a reading made up from the sliders */
+    window.RH_WX_STATE={view(){
+      if(st.manual){ const m=st.want.m, e=st.want.e;
+        return {sim:true,at:Date.now(),level:word(e),dir:m>0.2?'up':m<-0.2?'down':'level',
+          detail:{h1:+(m*(0.3+2.2*e)).toFixed(2),h4:+(m*(0.6+3*e)).toFixed(2),h24:+(m*(1+4*e)).toFixed(2),jumpy:+(0.8+2*e).toFixed(2)},
+          coins:st.data&&st.data.coins,market:st.data&&st.data.market}; }
+      return st.data; }};
+    /* the line in the bearings (kit/voyage.js draws the rows) */
+    window.RH_WX_ROW=ON?()=>{
+      const J=window.RH_J, trip=st.trip||!!(J&&J.mode==='trip');
+      const have=st.manual||st.data, v=trip?'<u>— · PAUSED</u>':have?'<b>'+word(st.want.e).toUpperCase()+'</b><u>'+arrow(st.want.m)+'</u>':'<u>— · LISTENING</u>';
+      const tip=' title="space weather: the crypto market, read as sky. open the report"';
+      const ICON='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.9 7.6h4.6a1.75 1.75 0 0 0 .15-3.5A2.35 2.35 0 0 0 3.2 4.3 1.65 1.65 0 0 0 2.9 7.6z"/></svg>';
+      return '<div class="nr wx"><span class="nk"'+tip+'>'+ICON+'weather</span><span class="nv"'+tip+'>'+v+'</span></div>';
+    }:null;
+    /* ---- the lab's own panel (weather-lab.html only): fake any weather, or watch the real one ---- */
+    const lab=(()=>{
+      if(!LAB) return {show(){}};
+      const el=document.createElement('div'); el.id='wxLab';
+      el.innerHTML='<b>space weather · lab</b>'+
+        '<div class="wl-r"><button data-m="live" class="on">live</button><button data-m="man">manual</button><button data-f>fast ease</button><button data-t>journey</button></div>'+
+        '<label>mood <span id="wlM">0</span><input id="wlMood" type="range" min="-1" max="1" step="0.01" value="0"></label>'+
+        '<label>energy <span id="wlE">0</span><input id="wlEn" type="range" min="0" max="1" step="0.01" value="0"></label>'+
+        '<div class="wl-r">'+[['calm ↑',0.7,0.1],['calm →',0,0.1],['restless ↑',0.6,0.5],['restless ↓',-0.6,0.5],['storm ↑',0.9,0.9],['storm ↓',-0.9,0.9]]
+          .map(p=>'<button data-p="'+p[1]+','+p[2]+'">'+p[0]+'</button>').join('')+'</div>'+
+        '<pre id="wlD">waiting for the live reading…</pre>';
+      document.body.appendChild(el);
+      const q=s=>el.querySelector(s), mI=q('#wlMood'), eI=q('#wlEn');
+      const sync=()=>{ q('#wlM').textContent=(+st.want.m).toFixed(2); q('#wlE').textContent=(+st.want.e).toFixed(2); mI.value=st.want.m; eI.value=st.want.e; };
+      const mode=man=>{ st.manual=man; el.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',(b.dataset.m==='man')===man));
+        if(!man&&st.data){ st.want.m=st.data.mood; st.want.e=st.data.energy; } sync(); };
+      el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>mode(b.dataset.m==='man'));
+      q('[data-f]').onclick=e=>{ st.fast=!st.fast; e.currentTarget.classList.toggle('on',st.fast); };
+      q('[data-t]').onclick=e=>{ st.trip=!st.trip; e.currentTarget.classList.toggle('on',st.trip); };
+      mI.oninput=()=>{ mode(true); st.want.m=+mI.value; sync(); };
+      eI.oninput=()=>{ mode(true); st.want.e=+eI.value; sync(); };
+      el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ const [m,e]=b.dataset.p.split(',').map(Number); mode(true); st.want.m=m; st.want.e=e; sync(); });
+      setInterval(()=>{ q('#wlD').textContent=(st.data?'live: '+st.data.level+' '+st.data.dir+'  mood '+st.data.mood+'  energy '+st.data.energy+
+        '\n1h '+st.data.detail.h1+'%  4h '+st.data.detail.h4+'%  24h '+st.data.detail.h24+'%  jumpy x'+st.data.detail.jumpy+
+        '\nread '+new Date(st.data.at).toLocaleTimeString():'live: waiting…')+
+        '\nsky now: mood '+st.cur.m.toFixed(2)+'  energy '+st.cur.e.toFixed(2)+(st.act<0.5?'  (resting: journey)':''); },500);
+      return {show:sync};
+    })();
+    return {tick,get on(){ return ON; }};
+  })();
   const TAIL=(()=>{
     const c=document.createElement('canvas'); c.width=256; c.height=16;
     const x=c.getContext('2d');
@@ -6690,7 +7059,7 @@ function boot(THREE){
   let shootIn=6+Math.random()*9, shootK=-1;
   function shoot(dt){
     if(shootK<0){
-      shootIn-=dt; if(shootIn>0) return;
+      shootIn-=dt*(1+3*SKYWX.e*SKYWX.e); if(shootIn>0) return;
       const a=Math.random()*6.28318, r=84;
       sFrom.set(Math.cos(a)*r,14+Math.random()*20,Math.sin(a)*r);
       const a2=a+(Math.random()<0.5?-1:1)*(0.45+Math.random()*0.5);
@@ -7517,7 +7886,9 @@ function boot(THREE){
   const Z_NEAR=6.2, Z_FAR=78, Z_POW=2.1026;
   let zoomT=0.34, az=0.62;
   const clamp01=v=>v<0?0:v>1?1:v;
-  const setZoom=v=>{ if(Ship.zoom(v-zoomT,zoomT)) return; zoomT=clamp01(v); };
+  /* 11 Dec: the farthest you can pull back: about 53 units (was 78), so the rhoom always stays a clear shape on screen */
+  const ZT_MAX=0.82;
+  const setZoom=v=>{ if(Ship.zoom(v-zoomT,zoomT)) return; zoomT=Math.min(ZT_MAX,clamp01(v)); };
   glc.addEventListener('wheel',ev=>{ ev.preventDefault(); setZoom(zoomT+ev.deltaY*0.0013); },{passive:false});
 
   /* one finger orbits, two fingers pinch */
@@ -7561,7 +7932,8 @@ function boot(THREE){
               :(shown.pom?157:0)+(shown.snd?407:0)+(shown.room?322:0)+(KEYS.every(k=>shown[k])?0:57);
       goalY=Math.min(VH*0.62,hh)*0.36;
     } else {
-      goalX=KEYS.some(k=>shown[k])?176:0;
+      /* the rail pushes the room left, the weather panel pushes it right; both open, it stays centred */
+      goalX=(KEYS.some(k=>shown[k])?176:0)-(shown.wx?176:0);
       goalY=0;
     }
   };
@@ -7794,7 +8166,8 @@ function boot(THREE){
           driftU.uA.value=Math.min(1,TV.v*1.15)*(1-shipE); drift.visible=shipE<0.999;
         } else drift.visible=false; }
       starU.uTime.value=t;
-      clouds.forEach((c,i)=>{ c.material.opacity=c.userData.o*(0.76+0.24*Math.sin(t*0.055+i*2.1)); });
+      Wx.tick(dt,t);
+      clouds.forEach((c,i)=>{ c.material.opacity=c.userData.o*(c.userData.wx||1)*(0.76+0.24*Math.sin(t*0.055+i*2.1)); });
       shoot(dt);
     }
 

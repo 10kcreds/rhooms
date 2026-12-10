@@ -5,15 +5,18 @@
    shared chat. Anyone online can read it; only a minted rhoom can talk.
    The far reaches, beacons and titans live in Reaches, further down. */
 import { DurableObject } from "cloudflare:workers";
-import { auth, details, readPass } from "./wallet.js";
+import { auth, details, readPass, rhoomsOf, isWallet } from "./wallet.js";
 import { mint } from "./mint.js";
 import { pay } from "./pay.js";
+import { weather, fetchReading, WX_KEEP_MS } from "./weather.js";
 
 let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    /* space weather: the market's mood, from Coingecko, for the sky */
+    if (url.pathname === "/weather") return weather(req, env, ctx);
     /* the old disposable rooms: any link to one, or to /new, now opens your own rhoom */
     if (url.pathname === "/new" || /^\/r\/[a-z0-9-]{3,40}\/?$/.test(url.pathname))
       return Response.redirect(url.origin + "/", 301);
@@ -26,8 +29,13 @@ export default {
     if (url.pathname.startsWith("/mint/")) return mint(req, env, url);
     if (url.pathname.startsWith("/pay/")) return pay(req, env, url);
     if (url.pathname === "/collection.json" || url.pathname.startsWith("/rhoom/")) {
-      const d = details(url); if (d) return d;
+      /* a rhoom's details carry its journey: the totals its owner's room last saved */
+      let sum = null; const m = /^\/rhoom\/(\d{1,5})\.json$/.exec(url.pathname);
+      if (m) try { const r = await env.REACHES.get(env.REACHES.idFromName("all")).fetch("https://reaches/save/sum?n=" + m[1]); if (r.ok) sum = await r.json(); } catch (e) {}
+      const d = details(url, sum); if (d) return d;
     }
+    /* each minted rhoom's progress, kept under the rhoom (not the wallet), so it opens on any device */
+    if (url.pathname.startsWith("/save/")) return env.REACHES.get(env.REACHES.idFromName("all")).fetch(req);
     /* the far reaches: one shared list of every voyage on the chart */
     if (url.pathname === "/reaches") return env.REACHES.get(env.REACHES.idFromName("all")).fetch(req);
     /* beacons: where every live rhoom is in the galaxy right now (same object, its own table) */
@@ -172,6 +180,8 @@ export class Comms extends DurableObject {
 const LYMIN = 0.02;
 const FIRST_CAP = 200;        /* a voyage arriving for the first time: no more than this */
 const TOP = 100;
+const SAVE_HELD = 5 * 60 * 1000;   /* how long a wallet's rhooms are trusted before the chain is asked again */
+const SAVE_MAX = 1800000;          /* a saved rhoom, packed (a row may hold 2 MB; a long voyage packs well under one) */
 const json = (o, status) => new Response(JSON.stringify(o), {
   status: status || 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 async function hash(k) {
@@ -194,21 +204,60 @@ export class Reaches extends DurableObject {
        wallet that sent it; anything from before (no wallet) is let go */
     for (const t of ["reach", "beacon", "titan"]) {
       try { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN w TEXT DEFAULT ''`); } catch (e) {}
+      if (t === "reach") try { this.sql.exec(`ALTER TABLE reach ADD COLUMN rn INTEGER DEFAULT 0`); } catch (e) {}   /* its rhoom's number (11 Dec) */
       this.sql.exec(`DELETE FROM ${t} WHERE w IS NULL OR w = ''`);
     }
   }
+  /* 11 Dec 2026: each minted rhoom's saved progress (log, room, sound, far reaches key), under its number */
+  ensureSave() {
+    if (this.saveOk) return;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS save (n INTEGER PRIMARY KEY, w TEXT, at INTEGER, focus REAL, sum TEXT, data TEXT)`);
+    this.saveOk = true;
+  }
   /* the wallet behind a report, if its pass says it holds a rhoom */
-  async owner(b) { const p = await readPass(this.env, b && b.pass); return p && p.n > 0 ? p.w : ""; }
-  row(r, F) { return { id: r.id, name: r.name, hex: r.hex, ly: r.ly, h: Math.round(r.min / 60), t: (F && F.get(r.id)) || 0, route: JSON.parse(r.route || "[]") }; }
+  async owner(b) { const o = await this.ownerOf(b); return o ? o.w : ""; }
+  /* 11 Dec: the wallet and its rhoom's number, from the chain (asked again every few minutes); if the chain can't
+     be reached, the pass alone, without a number */
+  async ownerOf(b) {
+    try { const h = await this.holder(b && b.pass); if (h) return h.list.length ? { w: h.w, rn: h.list[0].n } : null; } catch (e) {}
+    const p = await readPass(this.env, b && b.pass); return p && p.n > 0 ? { w: p.w, rn: 0 } : null;
+  }
+  row(r, F) { return { id: r.id, name: r.name, num: r.rn || 0, hex: r.hex, ly: r.ly, h: Math.round(r.min / 60), t: (F && F.get(r.id)) || 0, route: JSON.parse(r.route || "[]") }; }
   /* the first rhoom on each titan (earliest, then lowest id, as in a titan's list) */
   firsts() { return `SELECT place, id FROM titan t WHERE NOT EXISTS (SELECT 1 FROM titan u WHERE u.place = t.place
       AND (u.at < t.at OR (u.at = t.at AND u.id < t.id)))`; }
   /* titans each rhoom discovered */
   found() { return new Map([...this.sql.exec(`SELECT id, COUNT(*) AS n FROM (${this.firsts()}) GROUP BY id`)].map(r => [r.id, r.n])); }
 
+  /* space weather (11 Dec): the only place that asks Coingecko. One reading, kept (in memory and on disk) for five
+     minutes; requests that arrive while it is being fetched wait on the same fetch; a failed fetch keeps the old one */
+  async wx() {
+    const H = { "content-type": "application/json" };
+    if (!this.wxLast) {
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS wx (k INTEGER PRIMARY KEY, at INTEGER, body TEXT)`);
+      const r = [...this.sql.exec("SELECT at, body FROM wx WHERE k = 1")][0];
+      if (r) this.wxLast = { at: r.at, body: r.body };
+    }
+    const now = Date.now();
+    if (this.wxLast && now - this.wxLast.at < WX_KEEP_MS) return new Response(this.wxLast.body, { headers: H });
+    if (!this.wxBusy) this.wxBusy = fetchReading(this.env).then(body => {
+      this.wxLast = { at: Date.now(), body };
+      this.sql.exec("INSERT OR REPLACE INTO wx (k, at, body) VALUES (1, ?, ?)", this.wxLast.at, body);
+      return body;
+    }).finally(() => { this.wxBusy = null; });
+    try { return new Response(await this.wxBusy, { headers: H }); }
+    catch (e) {
+      console.error("weather:", e && e.message);
+      if (this.wxLast) { const o = JSON.parse(this.wxLast.body); o.stale = true; return new Response(JSON.stringify(o), { headers: H }); }
+      return new Response(JSON.stringify({ error: "no weather right now" }), { status: 502, headers: H });
+    }
+  }
+
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === "/weather") return this.wx();
     if (url.pathname === "/beacons") return this.beacons(req);
+    if (url.pathname.startsWith("/save/")) return this.saves(req, url);
     if (url.pathname === "/titans") return this.titans(req);
     if (req.method === "GET") {
       const F = this.found();
@@ -230,7 +279,7 @@ export class Reaches extends DurableObject {
     const old = [...this.sql.exec("SELECT * FROM reach WHERE id = ?", b.id)][0];
     if (old && old.kh !== kh) return json({ error: "not yours" }, 403);
     if (b.off) { if (old) this.sql.exec("DELETE FROM reach WHERE id = ?", b.id); return json({ ok: true, off: true }); }
-    const w = await this.owner(b);
+    const o = await this.ownerOf(b), w = o ? o.w : "";
     if (!w) return json({ error: "only minted rhooms reach the far reaches" }, 403);
 
     const name = clean(b.name, 32), hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
@@ -254,7 +303,7 @@ export class Reaches extends DurableObject {
       ON CONFLICT(id) DO UPDATE SET name = excluded.name, hex = excluded.hex, ly = excluded.ly, min = excluded.min,
       route = excluded.route, at = excluded.at`,
       b.id, kh, name, hex, ly, min, JSON.stringify(route), old ? old.first : now, now);
-    this.sql.exec("UPDATE reach SET w = ? WHERE id = ?", w, b.id);
+    this.sql.exec("UPDATE reach SET w = ?, rn = CASE WHEN ? > 0 THEN ? ELSE rn END WHERE id = ?", w, o.rn, o.rn, b.id);
     return json({ ok: true, ly, h: Math.round(min / 60) });
   }
 
@@ -301,6 +350,55 @@ export class Reaches extends DurableObject {
       this.sql.exec("INSERT INTO titan (place, id, kh, name, hex, at, w) VALUES (?, ?, ?, ?, ?, ?, ?)", b.place, b.id, kh, name, hex, now, w);
     }
     return json(Object.assign(this.titanList(b.place, b.id), { fresh: !had }));
+  }
+
+  /* ---------- saves: a minted rhoom's progress, so it opens the same on any device ----------
+     The wallet's pass says who; the chain says which rhooms that wallet holds right now (asked again every few
+     minutes), and its lowest-numbered one is its rhoom. The record belongs to the rhoom: if it changes hands,
+     its journey goes with it. Two devices: the newer save wins, unless it carries less focus than the one it
+     would replace without having seen it (then the page is told, and takes the saved one when next opened). */
+  async holder(pass) {
+    const p = await readPass(this.env, pass);
+    if (!p || !isWallet(p.w)) return null;
+    const c = this.held || (this.held = new Map()), now = Date.now();
+    let h = c.get(p.w);
+    if (!h || now - h.at > (h.list.length ? SAVE_HELD : 15000)) { h = { at: now, list: await rhoomsOf(this.env, p.w) }; c.set(p.w, h); }
+    return { w: p.w, list: h.list };
+  }
+  async saves(req, url) {
+    this.ensureSave();
+    if (url.pathname === "/save/sum") {
+      const n = +url.searchParams.get("n");
+      const r = [...this.sql.exec("SELECT sum FROM save WHERE n = ?", n)][0];
+      return json(r ? JSON.parse(r.sum || "null") : null);
+    }
+    if (req.method !== "POST") return json({ error: "method" }, 405);
+    let b; try { b = await req.json(); } catch (e) { return json({ error: "bad json" }, 400); }
+    let who; try { who = await this.holder(b && b.pass); } catch (e) { return json({ error: "could not reach the chain, try again" }, 502); }
+    if (!who) return json({ error: "sign in again" }, 401);
+    if (!who.list.length) return json({ error: "only minted rhooms are saved" }, 403);
+    const n = who.list[0].n;
+    const row = [...this.sql.exec("SELECT at, focus FROM save WHERE n = ?", n)][0];
+    if (url.pathname === "/save/get") {
+      if (!row) return json({ n, none: true });
+      if (b.since === row.at) return json({ n, at: row.at, same: true });
+      const d = [...this.sql.exec("SELECT data FROM save WHERE n = ?", n)][0];
+      return json({ n, at: row.at, focus: row.focus, data: d.data });
+    }
+    if (url.pathname === "/save/put") {
+      const data = b.data, focus = b.focus;
+      if (typeof data !== "string" || !data.length || data.length > SAVE_MAX || !/^[A-Za-z0-9+/=]+$/.test(data)) return json({ error: "bad data" }, 400);
+      if (!fin(focus, 0, 1e8)) return json({ error: "bad numbers" }, 400);
+      const s = b.sum || {}, sum = {};
+      for (const k of ["h", "ly", "worlds", "titans", "found"]) sum[k] = fin(s[k], 0, 1e9) ? Math.round(s[k] * 100) / 100 : 0;
+      if (row && b.base !== row.at && focus < row.focus) return json({ n, conflict: true, at: row.at, focus: row.focus }, 409);
+      const at = Math.max(Date.now(), row ? row.at + 1 : 0);
+      this.sql.exec(`INSERT INTO save (n, w, at, focus, sum, data) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(n) DO UPDATE SET w = excluded.w, at = excluded.at, focus = excluded.focus, sum = excluded.sum, data = excluded.data`,
+        n, who.w, at, focus, JSON.stringify(sum), data);
+      return json({ n, at });
+    }
+    return json({ error: "not found" }, 404);
   }
 
   /* ---------- beacons: live rhooms and where they are ----------

@@ -14,9 +14,10 @@ const guardPk = findCandyGuardPda(u, { base: publicKey(c.machine) });
 const g = await fetchCandyGuard(u, guardPk);
 const lock = process.env.LOCK ? { __option: 'Some', value: { address: publicKey(process.env.LOCK) } } : { __option: 'None' };
 const per = process.env.PER_WALLET === undefined ? 1 : +process.env.PER_WALLET;
-/* one counter for both groups (same id), so usdc, sol and any token together make one per wallet */
+/* one counter for all groups, so usdc, sol and any token together make one per wallet */
 const limit = per > 0 ? { __option: 'Some', value: { id: 1, limit: per } } : { __option: 'None' };
-const groups = g.groups.map(x => ({ label: x.label, guards: { ...x.guards, addressGate: lock, mintLimit: limit } }));
-const r = await updateCandyGuard(u, { candyGuard: guardPk, guards: g.guards, groups }).sendAndConfirm(u);
+/* the limit goes in the defaults, which every group inherits: the program refuses the same id in two groups (6043) */
+const groups = g.groups.map(x => ({ label: x.label, guards: { ...x.guards, addressGate: lock, mintLimit: { __option: 'None' } } }));
+const r = await updateCandyGuard(u, { candyGuard: guardPk, guards: { ...g.guards, mintLimit: limit }, groups }).sendAndConfirm(u);
 keep({ locked: process.env.LOCK || '' });
 console.log(process.env.LOCK ? 'locked to ' + process.env.LOCK : 'the mint is open to everyone', per > 0 ? '· ' + per + ' per wallet' : '· no per-wallet limit', '\n ', explorer('tx', sig(r)));

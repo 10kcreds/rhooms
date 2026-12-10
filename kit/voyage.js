@@ -1269,7 +1269,8 @@ function navTick(t){
   const h=herePos(), cd=Math.hypot(h.x,h.y,h.z||0);
   const f=v=>(v<0?'−':'')+Math.abs(v).toFixed(2);
   const fw=camera.getWorldDirection(new V3()), lb=Math.atan2(fw.x,fw.z), le=Math.round(Math.asin(clamp(fw.y,-1,1))*180/Math.PI);
-  let html=navRow(NAV_ARW,'pos','<b>'+f(h.x)+' · '+f(h.y)+' · '+f(h.z||0)+'</b><u>LY</u>')+
+  /* space weather (11 Dec) leads: it is what the sky is showing */
+  let html=(window.RH_WX_ROW?window.RH_WX_ROW():'')+navRow(NAV_ARW,'pos','<b>'+f(h.x)+' · '+f(h.y)+' · '+f(h.z||0)+'</b><u>LY</u>')+
     navRow(NAV_DOT,'core','<i>'+W.lyTxt(cd)+'</i><u>RIM '+W.lyTxt(Math.max(0,W.RG-cd))+'</u>')+
     navRow(NAV_ARW,'look','<b>'+W.deg(lb<0?lb+TAU:lb)+'</b><u>/</u><b>'+(le>=0?'+':'−')+Math.abs(le)+'°</b>');
   if(J.mode==='trip'&&J.dest){ const d=D3(J.dest,h); html+=navRow(NAV_ARW,'course','<b>'+W.deg(J.dest.bearing)+'</b><u>'+W.lyTxt(d)+' TO GO</u>'); }
@@ -2229,7 +2230,9 @@ return{
      out over the galaxy; travelling, the view is locked on where you are going */
   zoom(d,zoomT){
     if(fpK>0.5) return true;
-    if((d>0&&zoomT>=0.999)||cam.xz>1.0001){ cam.xz=clamp(cam.xz*Math.exp(d*1.9),1,XZMAX); return true; }
+    /* 11 Dec: the room's own farthest view is the limit, so the room stays on screen and the sky stays a sky;
+       the wheel no longer pulls out over the galaxy. A view already pulled out (set elsewhere) can still come back in */
+    if(cam.xz>1.0001){ if(d<0) cam.xz=Math.max(1,cam.xz*Math.exp(d*1.9)); return true; }
     return false;
   },
   /* a drag: across turns the room (the room does that), up and down tips the view */

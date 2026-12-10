@@ -27,7 +27,9 @@ async function info(env) {
   const solG = g.groups.find(x => x.label === "sol"), usdcG = g.groups.find(x => x.label === "usdc");
   const minted = Number(cm.itemsRedeemed), of = Number(cm.data.itemsAvailable);
   const gate = usdcG && usdcG.guards.addressGate && usdcG.guards.addressGate.__option === "Some" ? usdcG.guards.addressGate.value.address.toString() : "";
-  const lim = usdcG && usdcG.guards.mintLimit && usdcG.guards.mintLimit.__option === "Some" ? usdcG.guards.mintLimit.value : null;
+  /* the per-wallet limit lives in the guard's defaults (shared by every group: one id may not repeat across groups) */
+  const some = x => x && x.__option === "Some" ? x.value : null;
+  const lim = some(g.guards.mintLimit) || (usdcG && some(usdcG.guards.mintLimit));
   const v = { open: minted < of, lockedTo: gate, perWallet: lim ? lim.limit : 0, limitId: lim ? lim.id : 0, cluster: env.CLUSTER || "devnet", minted, of,   /* lockedTo: the locked launch, one wallet only */
     usdc: usdcG ? Number(usdcG.guards.tokenPayment.value.amount) / 1e6 : null,
     sol: solG ? Number(solG.guards.solPayment.value.lamports.basisPoints) / 1e9 : null };

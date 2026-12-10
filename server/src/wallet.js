@@ -28,7 +28,7 @@ export async function readPass(env, pass) {
 }
 /* the rhooms a wallet holds, from the RPC's asset index (DAS searchAssets: Helius and most paid RPCs have it).
    The free public RPCs refuse calls from Cloudflare, so SOLANA_RPC is a provider URL with its key: a secret */
-async function rhoomsOf(env, wallet) {
+export async function rhoomsOf(env, wallet) {
   if (!env.COLLECTION) return [];
   const r = await fetch(env.SOLANA_RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
     jsonrpc: "2.0", id: 1, method: "searchAssets",
@@ -105,7 +105,13 @@ function rhoomSvg(n) {
     '<ellipse cx="200" cy="216" rx="22" ry="9" fill="#E9EFF7" fill-opacity=".85"/>' +
     '<text x="200" y="360" text-anchor="middle" font-family="monospace" font-size="18" letter-spacing="4" fill="#E9EFF7">RHOOM #' + n + '</text></svg>';
 }
-export function details(url) {
+/* a rhoom's journey, as its owner's room last saved it (see /save): shown as traits, so the rhoom carries it */
+function traits(sum) {
+  if (!sum) return [];
+  return [["focus hours", sum.h], ["light-years", sum.ly], ["worlds visited", sum.worlds], ["titans reached", sum.titans], ["titans discovered", sum.found]]
+    .filter(([, v]) => typeof v === "number" && isFinite(v)).map(([trait_type, value]) => ({ trait_type, value }));
+}
+export function details(url, sum) {
   const base = url.origin;
   if (url.pathname === "/collection.json") return ajson({ name: "rhooms", symbol: "RHOOM",
     description: "A rhoom is a small lit room drifting in space: a focus timer you travel in. 10,000 of them.",
@@ -116,6 +122,6 @@ export function details(url) {
   if (m[2] === "svg") return new Response(rhoomSvg(n), { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=3600" } });
   return ajson({ name: "rhoom #" + n, symbol: "RHOOM", description: "A rhoom: a small lit room drifting in space, and a focus timer you travel in.",
     image: base + "/rhoom/" + n + ".svg", external_url: base,
-    attributes: [{ trait_type: "number", value: n }],
+    attributes: [{ trait_type: "number", value: n }, ...traits(sum)],
     properties: { files: [{ uri: base + "/rhoom/" + n + ".svg", type: "image/svg+xml" }], category: "image" } });
 }
