@@ -1,0 +1,22 @@
+{
+  "name": "rhooms-chain",
+  "private": true,
+  "type": "module",
+  "description": "Rhooms on Solana: the collection, the mint (Core Candy Machine) and checks. Run against devnet first.",
+  "scripts": {
+    "usdc": "node 01-test-usdc.mjs",
+    "collection": "node 02-collection.mjs",
+    "machine": "node 03-machine.mjs",
+    "mint": "node 04-mint.mjs",
+    "price": "node 05-price.mjs",
+    "open": "node 06-open.mjs",
+    "status": "node status.mjs"
+  },
+  "dependencies": {
+    "@metaplex-foundation/mpl-core": "^1.10.0",
+    "@metaplex-foundation/mpl-core-candy-machine": "^0.3.0",
+    "@metaplex-foundation/mpl-toolbox": "^0.12.0",
+    "@metaplex-foundation/umi": "^1.6.0",
+    "@metaplex-foundation/umi-bundle-defaults": "^1.6.0"
+  }
+}

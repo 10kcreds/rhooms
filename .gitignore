@@ -1,0 +1,27 @@
+# secrets: never in the repo (Helius, Coingecko, sign-in secret)
+.dev.vars
+.env
+.env.*
+!.env.example
+# wallet keys live outside the project; this catches any that land here by mistake
+*keypair*.json
+id.json
+
+node_modules/
+.wrangler/
+.DS_Store
+
+# built copies (npm run sync makes them from the root files)
+server/public/room.html
+server/public/kit/
+server/public/vendor/
+server/public/assets/
+
+# private working files: backups, design labs, notes
+backups/
+*-lab.html
+avatar-preview.html
+Rhooms Logo.html
+HANDOVER.md
+# the full-size Coingecko logo files (the page uses the small copies in assets/)
+CG_LOGO/

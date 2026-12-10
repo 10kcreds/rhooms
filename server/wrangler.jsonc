@@ -1,0 +1,21 @@
+{
+  // one Worker serves the room page; every open rhoom's socket goes to one Comms object (count + global chat)
+  "name": "rhooms",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  // the Solana libraries (minting) lean on node's Buffer
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  // wallets + mint: filled in from chain/<net>.json once the collection and machine exist. AUTH_SECRET and
+  // SOLANA_RPC (with its key) are secrets. CLUSTER is devnet or mainnet; minting stays shut while any is empty
+  // mainnet since 10 Dec 2026 (chain/mainnet.json). Public addresses, safe to commit
+  "vars": { "CLUSTER": "mainnet", "COLLECTION": "Ed7Zk4rB5hdna5sYVEXyXqDsxuPJpq1XW9b3cgRTVYHx", "MACHINE": "C4iQzABMF4pZGF5chG4GP4vwQEddtXKhiQgiZG55jN8E",
+    "TREASURY": "JA89UrtbhWxV9C2vAYunnjxm1CniDwhQnU8ZtrfyJypx", "USDC_MINT": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" },
+  "durable_objects": { "bindings": [{ "name": "COMMS", "class_name": "Comms" }, { "name": "REACHES", "class_name": "Reaches" }] },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["Reaches"] },
+    // 8 Dec 2026: the disposable shared rooms are gone (their objects with them); one global comms instead
+    { "tag": "v3", "deleted_classes": ["Room"], "new_sqlite_classes": ["Comms"] }
+  ]
+}

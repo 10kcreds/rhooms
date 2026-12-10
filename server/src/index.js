@@ -1,0 +1,365 @@
+/* Rhooms worker.
+   Serves the room page at /, which is always your own rhoom: its look, name, colour and voyage live
+   in your browser (a minted rhoom will also keep them here, later). One socket per open rhoom goes to
+   Comms, a single Durable Object that is every rhoom online at once: it counts them and carries one
+   shared chat. Anyone online can read it; only a minted rhoom can talk.
+   The far reaches, beacons and titans live in Reaches, further down. */
+import { DurableObject } from "cloudflare:workers";
+import { auth, details, readPass } from "./wallet.js";
+import { mint } from "./mint.js";
+import { pay } from "./pay.js";
+
+let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    /* the old disposable rooms: any link to one, or to /new, now opens your own rhoom */
+    if (url.pathname === "/new" || /^\/r\/[a-z0-9-]{3,40}\/?$/.test(url.pathname))
+      return Response.redirect(url.origin + "/", 301);
+    if (url.pathname === "/comms") {
+      if (req.headers.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
+      return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
+    }
+    /* wallets: sign in by signing a message; each rhoom's details for wallets and marketplaces */
+    if (url.pathname.startsWith("/auth/")) return auth(req, env, url);
+    if (url.pathname.startsWith("/mint/")) return mint(req, env, url);
+    if (url.pathname.startsWith("/pay/")) return pay(req, env, url);
+    if (url.pathname === "/collection.json" || url.pathname.startsWith("/rhoom/")) {
+      const d = details(url); if (d) return d;
+    }
+    /* the far reaches: one shared list of every voyage on the chart */
+    if (url.pathname === "/reaches") return env.REACHES.get(env.REACHES.idFromName("all")).fetch(req);
+    /* beacons: where every live rhoom is in the galaxy right now (same object, its own table) */
+    if (url.pathname === "/beacons") return env.REACHES.get(env.REACHES.idFromName("all")).fetch(req);
+    /* titans: who discovered each one, and every rhoom that has reached it since */
+    if (url.pathname === "/titans") return env.REACHES.get(env.REACHES.idFromName("all")).fetch(req);
+    if (url.pathname !== "/") {
+      const a = await env.ASSETS.fetch(req);
+      /* the kits carry a version in their address and three.js one in its path: a browser never needs to ask twice */
+      if (a.ok && (url.pathname.startsWith("/vendor/") || (url.pathname.startsWith("/kit/") && url.searchParams.has("v")))) {
+        const h = new Headers(a.headers); h.set("cache-control", "public, max-age=31536000, immutable");
+        return new Response(a.body, { status: a.status, headers: h });
+      }
+      return a;
+    }
+    /* the page is always checked, but only sent again when it has changed. Its tag is worked out once
+       and kept for as long as this copy of the worker lives (a deploy starts a new one) */
+    const h = { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache, no-transform" };
+    if (PAGE_TAG && req.headers.get("if-none-match") === PAGE_TAG) return new Response(null, { status: 304, headers: { ...h, etag: PAGE_TAG } });
+    if (!PAGE_TAG) {
+      const page = await env.ASSETS.fetch(new Request(url.origin + "/room"));
+      /* the page is told it is the real thing, served here, and not a lab or a preview */
+      const text = (await page.text()).replace('<meta name="rhooms-live" content="0">', '<meta name="rhooms-live" content="1">');
+      const body = new TextEncoder().encode(text).buffer;
+      const d = await crypto.subtle.digest("SHA-1", body);
+      /* kept compressed: marked no-transform (or the tag is stripped on the way out), so it is squeezed here instead */
+      PAGE_GZ = await new Response(new Response(body).body.pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+      PAGE_RAW = body;
+      PAGE_TAG = 'W/"' + [...new Uint8Array(d)].slice(0, 10).map(x => x.toString(16).padStart(2, "0")).join("") + '"';
+      if (req.headers.get("if-none-match") === PAGE_TAG) return new Response(null, { status: 304, headers: { ...h, etag: PAGE_TAG } });
+    }
+    if (/\bgzip\b/.test(req.headers.get("accept-encoding") || ""))
+      return new Response(PAGE_GZ, { encodeBody: "manual", headers: { ...h, etag: PAGE_TAG, "content-encoding": "gzip", vary: "accept-encoding" } });
+    return new Response(PAGE_RAW, { headers: { ...h, etag: PAGE_TAG, vary: "accept-encoding" } });
+  }
+};
+
+const clean = (s, n) => String(s || "").replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+const hueOf = (h, d) => { const v = Number(h); return v >= 0 && v < 360 ? Math.round(v) : (d == null ? 0 : d); };
+
+/* ============================================================ comms
+   Every rhoom online, in one object. Each socket carries its rhoom's id, name and hue (and whether it
+   may talk) in its attachment, so the object can sleep between messages and wake knowing everyone.
+   The count goes out at most every couple of seconds, so a crowd arriving is one message, not thousands. */
+const KEEP = 60;           /* chat lines a rhoom sees on opening */
+const GAP = 2000;          /* one line per rhoom per this long */
+const COUNT_EVERY = 2000;
+
+export class Comms extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.log = null;
+    this.last = new Map();   /* rhoom id -> when it last spoke (forgotten if the object sleeps; that is fine) */
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+  async load() { if (!this.log) this.log = (await this.ctx.storage.get("log")) || []; return this.log; }
+
+  async fetch(req) {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment(null);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  at(ws) { try { return ws.deserializeAttachment(); } catch (e) { return null; } }
+  online(except) {
+    const ids = new Set();
+    /* minted rhooms only (10 Dec): a free rhoom reads comms but isn't counted or seen */
+    for (const ws of this.ctx.getWebSockets()) { if (ws === except) continue; const a = this.at(ws); if (a && a.id && a.talk) ids.add(a.id); }
+    return ids.size;
+  }
+  send(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch (e) {} }
+  cast(msg) {
+    const raw = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets()) if (this.at(ws)) { try { ws.send(raw); } catch (e) {} }
+  }
+  /* the count changed: say so shortly, once */
+  async recount() {
+    if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + COUNT_EVERY);
+  }
+  async alarm() { this.cast({ t: "online", n: this.online() }); }
+
+  /* who may talk: a rhoom holder, shown by the pass the wallet sign-in gave them (OPEN_CHAT=1 lets anyone, for testing) */
+  async canTalk(hello) {
+    if (this.env.OPEN_CHAT === "1") return true;
+    const p = await readPass(this.env, hello.pass);
+    return !!(p && p.n > 0);
+  }
+
+  async webSocketMessage(ws, raw) {
+    if (typeof raw !== "string" || raw.length > 2000) return;
+    let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
+    const a = this.at(ws);
+
+    if (msg.t === "hello") {
+      const id = String(msg.me || "");
+      if (!/^[a-z0-9]{8,24}$/.test(id)) return ws.close(4002, "bad id");
+      /* the same rhoom in a second tab takes over from the first */
+      for (const o of this.ctx.getWebSockets()) {
+        const b = this.at(o);
+        if (o !== ws && b && b.id === id) { this.send(o, { t: "replaced" }); try { o.close(4001, "replaced"); } catch (e) {} }
+      }
+      const me = { id, name: clean(msg.name, 32) || "rhoom", hue: hueOf(msg.hue), talk: await this.canTalk(msg) };
+      ws.serializeAttachment(me);
+      this.send(ws, { t: "welcome", you: id, talk: me.talk, log: await this.load(), online: this.online() });
+      await this.recount();
+      return;
+    }
+    if (!a) return;
+
+    if (msg.t === "me") {
+      /* a rename or a new colour: lines from now on carry it */
+      a.name = clean(msg.name, 32) || a.name; a.hue = hueOf(msg.hue, a.hue);
+      ws.serializeAttachment(a);
+    } else if (msg.t === "chat") {
+      if (!a.talk) return this.send(ws, { t: "mute" });
+      const text = clean(msg.text, 240); if (!text) return;
+      const now = Date.now();
+      if (now - (this.last.get(a.id) || 0) < GAP) return this.send(ws, { t: "slow" });
+      this.last.set(a.id, now);
+      const m = { who: a.id, name: a.name, hue: a.hue, text, ts: now };
+      const log = await this.load();
+      log.push(m); if (log.length > KEEP) log.splice(0, log.length - KEEP);
+      await this.ctx.storage.put("log", log);
+      this.cast({ t: "chat", m });
+    }
+  }
+  async webSocketClose(ws, code) {
+    try { ws.close(code === 1005 ? 1000 : code, "bye"); } catch (e) {}
+    await this.recount();
+  }
+  async webSocketError(ws) { return this.webSocketClose(ws, 1011); }
+}
+
+/* ============================================================ the far reaches
+   One list for everyone: each voyage that opted in, ranked by distance.
+   An entry belongs to a voyage, not a room (rooms are forgotten when the host
+   leaves; the voyage lives on in the host's browser). The browser makes an id
+   and a secret key on opting in; only the key's hash is kept here.
+   Distance is checked against real time: a voyage cannot gain more than
+   0.02 ly a minute (with a little slack) since its last report. */
+const LYMIN = 0.02;
+const FIRST_CAP = 200;        /* a voyage arriving for the first time: no more than this */
+const TOP = 100;
+const json = (o, status) => new Response(JSON.stringify(o), {
+  status: status || 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+async function hash(k) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+const fin = (v, lo, hi) => typeof v === "number" && isFinite(v) && v >= lo && v <= hi;
+
+export class Reaches extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS reach (
+      id TEXT PRIMARY KEY, kh TEXT, name TEXT, hex TEXT, ly REAL, min REAL, route TEXT, first INTEGER, at INTEGER)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS beacon (
+      id TEXT PRIMARY KEY, kh TEXT, name TEXT, hex TEXT, x REAL, y REAL, leg TEXT, at INTEGER)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS titan (
+      place TEXT, id TEXT, kh TEXT, name TEXT, hex TEXT, at INTEGER, PRIMARY KEY (place, id))`);
+    /* 10 Dec 2026, minted only: the far reaches, titans and scans hold minted rhooms alone. Each row keeps the
+       wallet that sent it; anything from before (no wallet) is let go */
+    for (const t of ["reach", "beacon", "titan"]) {
+      try { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN w TEXT DEFAULT ''`); } catch (e) {}
+      this.sql.exec(`DELETE FROM ${t} WHERE w IS NULL OR w = ''`);
+    }
+  }
+  /* the wallet behind a report, if its pass says it holds a rhoom */
+  async owner(b) { const p = await readPass(this.env, b && b.pass); return p && p.n > 0 ? p.w : ""; }
+  row(r, F) { return { id: r.id, name: r.name, hex: r.hex, ly: r.ly, h: Math.round(r.min / 60), t: (F && F.get(r.id)) || 0, route: JSON.parse(r.route || "[]") }; }
+  /* the first rhoom on each titan (earliest, then lowest id, as in a titan's list) */
+  firsts() { return `SELECT place, id FROM titan t WHERE NOT EXISTS (SELECT 1 FROM titan u WHERE u.place = t.place
+      AND (u.at < t.at OR (u.at = t.at AND u.id < t.id)))`; }
+  /* titans each rhoom discovered */
+  found() { return new Map([...this.sql.exec(`SELECT id, COUNT(*) AS n FROM (${this.firsts()}) GROUP BY id`)].map(r => [r.id, r.n])); }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === "/beacons") return this.beacons(req);
+    if (url.pathname === "/titans") return this.titans(req);
+    if (req.method === "GET") {
+      const F = this.found();
+      const top = [...this.sql.exec("SELECT * FROM reach ORDER BY ly DESC LIMIT ?", TOP)].map(r => this.row(r, F));
+      const titans = [...F.values()].reduce((a, n) => a + n, 0);
+      const n = [...this.sql.exec("SELECT COUNT(*) AS n FROM reach")][0].n;
+      let me = null;
+      const id = url.searchParams.get("me");
+      if (id && !top.some(r => r.id === id)) {
+        const r = [...this.sql.exec("SELECT * FROM reach WHERE id = ?", id)][0];
+        if (r) { me = this.row(r, F); me.rank = [...this.sql.exec("SELECT COUNT(*) AS n FROM reach WHERE ly > ?", r.ly)][0].n + 1; }
+      }
+      return json({ rooms: top, me, n, titans });
+    }
+    if (req.method !== "POST") return json({ error: "method" }, 405);
+    let b; try { b = await req.json(); } catch (e) { return json({ error: "bad json" }, 400); }
+    if (!b || !/^[a-z0-9]{12,24}$/.test(b.id || "") || !/^[0-9a-f]{32}$/.test(b.key || "")) return json({ error: "bad id" }, 400);
+    const kh = await hash(b.key);
+    const old = [...this.sql.exec("SELECT * FROM reach WHERE id = ?", b.id)][0];
+    if (old && old.kh !== kh) return json({ error: "not yours" }, 403);
+    if (b.off) { if (old) this.sql.exec("DELETE FROM reach WHERE id = ?", b.id); return json({ ok: true, off: true }); }
+    const w = await this.owner(b);
+    if (!w) return json({ error: "only minted rhooms reach the far reaches" }, 403);
+
+    const name = clean(b.name, 32), hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
+    if (!name || !fin(b.ly, 0, 1e6) || !fin(b.min, 0, 1e8)) return json({ error: "bad numbers" }, 400);
+    let route = Array.isArray(b.route) ? b.route.slice(0, 48) : [];
+    route = route.filter(p => Array.isArray(p) && fin(p[0], -1e5, 1e5) && fin(p[1], -1e5, 1e5))
+      .map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
+    const now = Date.now();
+    let ly = b.ly, min = b.min;
+    if (old) {
+      /* no faster than real time allows since the last report */
+      /* the slack grows with the time passed too, so posting often gains nothing */
+      const mins = (now - old.at) / 6e4;
+      ly = Math.min(ly, old.ly + mins * LYMIN * 1.1 + Math.min(0.3, mins * 0.01));
+      min = Math.min(min, old.min + mins * 1.1 + Math.min(15, mins * 0.5));
+    } else {
+      ly = Math.min(ly, FIRST_CAP); min = Math.min(min, FIRST_CAP / LYMIN * 1.1);
+    }
+    ly = Math.round(ly * 100) / 100; min = Math.round(min);
+    this.sql.exec(`INSERT INTO reach (id, kh, name, hex, ly, min, route, first, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, hex = excluded.hex, ly = excluded.ly, min = excluded.min,
+      route = excluded.route, at = excluded.at`,
+      b.id, kh, name, hex, ly, min, JSON.stringify(route), old ? old.first : now, now);
+    this.sql.exec("UPDATE reach SET w = ? WHERE id = ?", w, b.id);
+    return json({ ok: true, ly, h: Math.round(min / 60) });
+  }
+
+  /* ---------- titans: discovered by, and since ----------
+     The first rhoom to arrive at a titan is kept on it for good; every rhoom that arrives after is added in order.
+     One entry per rhoom per titan. Same id and key as the far reaches. A rhoom cannot log two arrivals
+     closer together than the shortest trip allows. */
+  titanList(place, me) {
+    const rows = [...this.sql.exec("SELECT id, name, hex, at FROM titan WHERE place = ? ORDER BY at ASC, id ASC LIMIT ?", place, TITAN_SHOW)];
+    const n = [...this.sql.exec("SELECT COUNT(*) AS n FROM titan WHERE place = ?", place)][0].n;
+    let you = 0;
+    if (me) { const r = [...this.sql.exec("SELECT at FROM titan WHERE place = ? AND id = ?", place, me)][0];
+      if (r) you = [...this.sql.exec("SELECT COUNT(*) AS n FROM titan WHERE place = ? AND at < ?", place, r.at)][0].n + 1; }
+    return { place, n, you, list: rows.map(r => ({ name: r.name, hex: r.hex, at: r.at, me: !!me && r.id === me })) };
+  }
+  async titans(req) {
+    const url = new URL(req.url);
+    if (req.method === "GET") {
+      const place = url.searchParams.get("place") || "", me = url.searchParams.get("me") || "";
+      /* no place: the titans this rhoom discovered */
+      if (!place && /^[a-z0-9]{12,24}$/.test(me))
+        return json({ mine: [...this.sql.exec(`SELECT place FROM (${this.firsts()}) WHERE id = ? LIMIT 500`, me)].map(r => r.place) });
+      if (!PLACE.test(place)) return json({ error: "bad place" }, 400);
+      return json(this.titanList(place, /^[a-z0-9]{12,24}$/.test(me) ? me : ""));
+    }
+    if (req.method !== "POST") return json({ error: "method" }, 405);
+    let b; try { b = await req.json(); } catch (e) { return json({ error: "bad json" }, 400); }
+    if (!b || !/^[a-z0-9]{12,24}$/.test(b.id || "") || !/^[0-9a-f]{32}$/.test(b.key || "") || !PLACE.test(b.place || ""))
+      return json({ error: "bad id" }, 400);
+    const kh = await hash(b.key);
+    const w = await this.owner(b);
+    if (!w) return json({ error: "only minted rhooms claim titans" }, 403);
+    const r = [...this.sql.exec("SELECT kh FROM reach WHERE id = ?", b.id)][0] || [...this.sql.exec("SELECT kh FROM titan WHERE id = ? LIMIT 1", b.id)][0];
+    if (r && r.kh !== kh) return json({ error: "not yours" }, 403);
+    const name = clean(b.name, 32), hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
+    if (!name) return json({ error: "bad name" }, 400);
+    const now = Date.now();
+    /* a renamed rhoom shows its new name on every titan it has reached */
+    this.sql.exec("UPDATE titan SET name = ?, hex = ? WHERE id = ?", name, hex, b.id);
+    const had = [...this.sql.exec("SELECT at FROM titan WHERE place = ? AND id = ?", b.place, b.id)][0];
+    if (!had) {
+      const last = [...this.sql.exec("SELECT MAX(at) AS at FROM titan WHERE id = ?", b.id)][0];
+      if (last && last.at && now - last.at < TITAN_GAP) return json({ error: "too soon" }, 429);
+      this.sql.exec("INSERT INTO titan (place, id, kh, name, hex, at, w) VALUES (?, ?, ?, ?, ?, ?, ?)", b.place, b.id, kh, name, hex, now, w);
+    }
+    return json(Object.assign(this.titanList(b.place, b.id), { fresh: !had }));
+  }
+
+  /* ---------- beacons: live rhooms and where they are ----------
+     A rhoom that is open reports its place in the galaxy (light-years) every 20 seconds or so,
+     with the leg it is on if it is travelling, so others can follow it between reports.
+     Quiet for LIVE and it drops off the list; quiet for ten minutes and it is forgotten.
+     Same id and key scheme as the far reaches. Moves are held to the real speed limit. */
+  async beacons(req) {
+    const now = Date.now();
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (req.method === "GET") {
+      this.sql.exec("DELETE FROM beacon WHERE at < ?", now - FORGET);
+      const rhooms = [...this.sql.exec("SELECT id, name, hex, x, y, leg, at FROM beacon WHERE at > ? ORDER BY at DESC LIMIT ?", now - LIVE, MAXLIVE)]
+        .map(r => ({ id: r.id, name: r.name, hex: r.hex, x: r.x, y: r.y, leg: r.leg ? JSON.parse(r.leg) : null, age: now - r.at }));
+      return cjson({ now, rhooms });
+    }
+    if (req.method !== "POST") return cjson({ error: "method" }, 405);
+    /* plain text, so a browser posts it without asking first (and sendBeacon can say goodbye) */
+    let b; try { b = JSON.parse(await req.text()); } catch (e) { return cjson({ error: "bad json" }, 400); }
+    if (!b || !/^[a-z0-9]{12,24}$/.test(b.id || "") || !/^[0-9a-f]{32}$/.test(b.key || "")) return cjson({ error: "bad id" }, 400);
+    const kh = await hash(b.key);
+    const old = [...this.sql.exec("SELECT * FROM beacon WHERE id = ?", b.id)][0];
+    if (old && old.kh !== kh) return cjson({ error: "not yours" }, 403);
+    if (b.off) { if (old) this.sql.exec("DELETE FROM beacon WHERE id = ?", b.id); return cjson({ ok: true, off: true }); }
+    const w = await this.owner(b);
+    if (!w) return cjson({ error: "only minted rhooms are heard" }, 403);
+    const name = clean(b.name, 32) || "a rhoom", hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
+    if (!fin(b.x, -1e6, 1e6) || !fin(b.y, -1e6, 1e6)) return cjson({ error: "bad numbers" }, 400);
+    let x = b.x, y = b.y, held = false;
+    if (old) {
+      /* no further than real time allows since the last report */
+      const mins = (now - old.at) / 6e4, max = mins * LYMIN * 1.1 + Math.min(0.3, mins * 0.01) + 0.02;
+      const dx = x - old.x, dy = y - old.y, d = Math.hypot(dx, dy);
+      if (d > max) { x = old.x + dx / d * max; y = old.y + dy / d * max; held = true; }
+    }
+    /* the leg: from, to, and when (ms). Kept only if it is a real trip at no more than the speed limit */
+    let leg = null; const L = b.leg;
+    if (!held && L && ["fx", "fy", "tx", "ty", "s", "e"].every(k => fin(L[k], -1e13, 1e13))) {
+      const dist = Math.hypot(L.tx - L.fx, L.ty - L.fy), mins = (L.e - L.s) / 6e4;
+      if (dist <= 4 && L.e > now && L.s <= now + 5000 && mins >= dist / LYMIN * 0.9 && mins <= 240)
+        leg = { fx: L.fx, fy: L.fy, tx: L.tx, ty: L.ty, s: Math.round(L.s), e: Math.round(L.e) };
+    }
+    this.sql.exec(`INSERT INTO beacon (id, kh, name, hex, x, y, leg, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, hex = excluded.hex, x = excluded.x, y = excluded.y,
+      leg = excluded.leg, at = excluded.at`,
+      b.id, kh, name, hex, x, y, leg ? JSON.stringify(leg) : null, now);
+    this.sql.exec("UPDATE beacon SET w = ? WHERE id = ?", w, b.id);
+    return cjson({ ok: true, x, y, held, leg: !!leg });
+  }
+}
+
+const PLACE = /^-?\d{1,7}:-?\d{1,7}:-?\d{1,7}:\d{1,3}$/;   /* a place in the galaxy: its cell and its number in it */
+const TITAN_SHOW = 60;              /* names sent with a titan; the count covers the rest */
+const TITAN_GAP = 9 * 60 * 1000;    /* the shortest trip is ten minutes */
+const LIVE = 3 * 60 * 1000;       /* a rhoom quiet this long is not live */
+const FORGET = 10 * 60 * 1000;    /* and this long, it is forgotten */
+const MAXLIVE = 500;
+/* the beacons are read from labs and pages on other origins too */
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type" };
+const cjson = (o, status) => new Response(JSON.stringify(o), {
+  status: status || 200, headers: Object.assign({ "content-type": "application/json", "cache-control": "no-store" }, CORS) });

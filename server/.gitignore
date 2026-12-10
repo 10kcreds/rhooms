@@ -1,0 +1,4 @@
+node_modules
+.wrangler
+public/room.html
+.dev.vars

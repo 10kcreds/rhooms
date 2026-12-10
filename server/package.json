@@ -1,0 +1,20 @@
+{
+  "name": "rhooms-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "cp ../rhooms-room.html public/room.html && cp ../kit/*.js public/kit/ && rm -rf public/vendor public/assets && cp -R ../vendor public/vendor && cp -R ../assets public/assets",
+    "dev": "npm run sync && wrangler dev",
+    "deploy": "npm run sync && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.152.0"
+  },
+  "dependencies": {
+    "@metaplex-foundation/mpl-core": "^1.10.0",
+    "@metaplex-foundation/mpl-core-candy-machine": "^0.3.0",
+    "@metaplex-foundation/mpl-toolbox": "^0.12.0",
+    "@metaplex-foundation/umi": "^1.6.0",
+    "@metaplex-foundation/umi-bundle-defaults": "^1.6.0"
+  }
+}
