@@ -28,7 +28,7 @@ Rhooms runs in your browser with nothing to install: deliberately light and mini
 - **Server.** The app is served by a Cloudflare Worker. Durable Objects hold the live comms, the shared Far Reaches
   leaderboard and, for minted rhooms, your saved progress.
 - **Solana.** Wallet sign-in and minting run on Solana: fast, reliable and cheap. Signing in is free, and a rhoom
-  costs $1 to mint.
+  costs $1 to mint. The chain's own activity also moves the stars in the sky.
 - **CoinGecko.** CoinGecko's API prices the mint, so you can pay with whichever Solana token you hold. It also makes
   the room market reactive: the galaxy's colours and auroras follow live crypto prices, and big BTC, ETH and SOL
   trades fly into your rhoom as green and red pings of light and sound.
@@ -39,17 +39,40 @@ Rhooms runs in your browser with nothing to install: deliberately light and mini
   Or **connect your wallet** (Phantom, Solflare or Backpack) to mint a rhoom for $1, or sign in with one you
   already hold: your rhoom then opens with all its progress on any device.
 - **Set your focus time by choosing a destination.** Each planet sends its own signal sound and has its own look,
-  and no two are alike. The trip is your focus session.
+  and no two are alike. The trip is your focus session. In a hurry? Press Space three times: scan, take the nearest
+  signal, set off. On arrival, Space scans again.
 - **On arrival**, take a short break or jump straight into your next focus session.
 - **The log** keeps every past trip, charted as one voyage. **The Far Reaches** is the leaderboard of every minted
   rhoom and how far its journeys have taken it.
 - **The galaxy is vast**, with a wide variety of planets and rare titans waiting to be discovered. The first rhoom
   to reach a titan is named on it for good, and the comms tell every rhoom online.
-- **Set your working ambience** with the sound module. The sky sets its own: space weather follows the crypto
-  market, so if a bright aurora rolls in, click LIVE CONDITIONS in the corner to see what the market is doing.
-- **Feel the market without watching it.** Big trades land in your rhoom as pings: green for a buy, red for a sell,
-  each typed into a short list in the corner with its size and how long ago it happened. When leveraged traders are
-  wiped out, a cascade sweeps through the room. Market pings can be turned off in the room module.
+- **Set your working ambience** with the sound module. The rest of the ambience sets itself: the sky, the light
+  and some of the sound follow the crypto market and the Solana blockchain (see below).
+
+## A living ambience: the market and the chain
+
+Working in web3 means I need to know where the market is at all times, without it pulling me away from my work. A
+chart in another tab breaks focus; ignoring the market isn't an option either. So the rhoom does the watching. Its
+ambience is alive, powered by the crypto market and the Solana blockchain, and it translates their activity into a
+canvas of light and sound. A calm sky means a calm market. When something big happens, you see it from the corner of
+your eye, or hear it from another tab, and you stay in tune without ever looking at a candle.
+
+Everything that reacts:
+
+| | What you see and hear | What drives it |
+|---|---|---|
+| **Space weather** | The galaxy's colours follow the market. Calm navy when prices are steady; green, blue and violet auroras as the market rises; red, with the galaxy darkening, as it falls. | BTC, ETH and SOL prices (CoinGecko), read every 5 minutes |
+| **Live conditions** | The readout in the corner (`LIVE CONDITIONS STORM ↓`) opens a short report: the market's state in plain words, BTC, ETH and SOL with their moves, and the total market cap. Below it, Solana's transactions per second right now against its usual, with the last six hours drawn as a line. | The same reading, and the Solana pulse |
+| **Market pings** | Big BTC, ETH and SOL trades fly into the rhoom as lights and soft tones: green for a buy, red for a sell, bigger trades brighter and longer. Each is typed into a short list in the corner with its size and how long ago it happened. | On-chain trades (CoinGecko), read every minute |
+| **Cascades** | When leveraged traders are wiped out, a long run of pings sweeps through the room, a low rumble builds, and the sky breaks into a storm. | Open interest across the derivatives market (CoinGecko), every minute |
+| **By ear** | With the rhoom in a background tab, the pings and cascades keep playing as sound alone, and the lines are waiting in the corner when you come back. | The same feed |
+| **The Solana pulse** | The stars twinkle faster and harder as Solana gets busier than usual, and in a real burst, waves of light roll across them. | Solana's own transaction counts (the chain's RPC), every minute |
+
+The market is mostly flat, with short bursts of madness, so most of the time the rhoom is simply calm. The sky effects
+ease in over a minute or so and rest during a focus trip, so the view stays still while you work; the pings keep
+coming, by light or by ear. One switch in the room module, **market reactive**, turns the pings and the Solana pulse
+off for anyone who would rather not have them. How each one reads its data is set out in
+[How Coingecko API is used](#how-coingecko-api-is-used) and [How Solana is used](#how-solana-is-used).
 
 ## What was built from 1 Dec (for the hackathon)
 
@@ -80,6 +103,9 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
   and played in every open rhoom (see below). `server/src/market.js`, `server/src/index.js` (Comms, `market`),
   `kit/voyage.js` (`Pings.trade`, `Pings.cascade`, and `Pings.ear` for sound only in a hidden tab),
   `rhooms-room.html` (`Market`, `#mkt`)
+- **The Solana pulse** (11 Dec): the sky's stars follow how busy Solana is, read once a minute from the chain
+  itself (see How Solana is used). `server/src/chain.js`, `server/src/index.js` (Comms, `chain`), `kit/voyage.js`
+  (`Chain`)
 - **Coming next, not in this submission:** your Solana NFT collections shown inside your rhoom.
 
 ## How Coingecko API is used
@@ -283,6 +309,18 @@ web3 already have a Solana wallet.
 - **Holding a rhoom is your way in.** The server reads which rhooms a wallet holds from the chain (Helius DAS
   `searchAssets`). Holding one lets you talk in the global comms, appear on the Far Reaches, claim titans and be
   heard on other rhooms' scans, and it keeps your progress saved under your rhoom's number, on any device.
+- **The Solana pulse: the sky follows the chain.** Once a minute, while any rhoom is open, the server asks Solana
+  how many transactions it has handled, minute by minute, over the last six hours (`getRecentPerformanceSamples`,
+  user transactions only, votes left out). It sets the last 10 minutes against the median of those six hours,
+  and sends that one number to every rhoom. 1 is an ordinary hour. As it climbs, the stars in the sky twinkle
+  faster and harder; from 1.3 (a third busier than usual), waves of light roll across them, more often the busier
+  it gets. Solana is mostly flat with short bursts of madness, so most of the time the sky is calm, and when it
+  isn't, you can see it from the corner of your eye. Measuring against the last six hours means it follows the time
+  of day and Solana's own growth (from about 800 transactions a second in early 2024 to about 1,800 in late 2026)
+  without any tuning. It eases over a minute and a half, rests during a focus trip like the space weather, and
+  turns off with the room module's market reactive switch. One standard RPC call a minute, shared by every rhoom,
+  so at most about 43,000 a month. `server/src/chain.js`, `kit/voyage.js` (`Chain`); readings logged at
+  [`/market`](https://rhooms.rhooms-server.workers.dev/market) (`chain`).
 
 On-chain (mainnet):
 
@@ -313,7 +351,7 @@ with no keys at all. Each key in `.dev.vars` switches on more:
 | Key | Switches on |
 |---|---|
 | `AUTH_SECRET` | wallet sign-in (any long random string, e.g. `openssl rand -hex 32`) |
-| `SOLANA_RPC` | minting, rhoom ownership checks, rhoom save (a Solana RPC with DAS, e.g. Helius) |
+| `SOLANA_RPC` | minting, rhoom ownership checks, rhoom save, the Solana pulse (a Solana RPC with DAS, e.g. Helius) |
 | `COINGECKO_KEY` | space weather, market pings and paying with any token (a paid CoinGecko API key: the code uses `pro-api.coingecko.com`) |
 
 `server/wrangler.jsonc` points at the live mainnet collection and Candy Machine (public addresses), so a mint made

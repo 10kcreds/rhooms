@@ -10,6 +10,7 @@ import { mint } from "./mint.js";
 import { pay } from "./pay.js";
 import { weather, fetchReading, WX_KEEP_MS } from "./weather.js";
 import { readMarket, EVERY_MS } from "./market.js";
+import { readChain } from "./chain.js";
 
 let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
 
@@ -128,11 +129,13 @@ export class Comms extends DurableObject {
     if (!(await this.ctx.storage.get("countDue"))) await this.ctx.storage.put("countDue", Date.now() + COUNT_EVERY);
     await this.plan();
   }
-  /* one alarm, two jobs: the count (shortly after a change) and the market (every minute while anyone is online) */
+  /* one alarm, two jobs: the count (shortly after a change) and the minute (every minute while anyone is online):
+     the market (CoinGecko) and the Solana pulse (the chain's own RPC) */
+  feeds() { return !!(this.env.COINGECKO_KEY || this.env.SOLANA_RPC); }
   async plan() {
     const st = this.ctx.storage, now = Date.now();
     let t = (await st.get("countDue")) || Infinity;
-    if (this.env.COINGECKO_KEY && this.ctx.getWebSockets().length) t = Math.min(t, (await st.get("mkDue")) || now);
+    if (this.feeds() && this.ctx.getWebSockets().length) t = Math.min(t, (await st.get("mkDue")) || now);
     if (t === Infinity) return;
     const cur = await st.getAlarm();
     if (cur == null || cur > t) await st.setAlarm(Math.max(t, now + 50));
@@ -141,9 +144,9 @@ export class Comms extends DurableObject {
     const st = this.ctx.storage, now = Date.now();
     const cd = await st.get("countDue");
     if (cd && now >= cd - 100) { await st.delete("countDue"); this.cast({ t: "online", n: this.online() }); }
-    if (this.env.COINGECKO_KEY && this.ctx.getWebSockets().length && now >= ((await st.get("mkDue")) || 0) - 100) {
+    if (this.feeds() && this.ctx.getWebSockets().length && now >= ((await st.get("mkDue")) || 0) - 100) {
       await st.put("mkDue", now + EVERY_MS);
-      await this.market();
+      await Promise.all([this.env.COINGECKO_KEY ? this.market() : null, this.env.SOLANA_RPC ? this.chain() : null]);
     }
     await this.plan();
   }
@@ -154,6 +157,7 @@ export class Comms extends DurableObject {
       this._sql = this.ctx.storage.sql;
       this._sql.exec("CREATE TABLE IF NOT EXISTS mk_log (t INTEGER, sym TEXT, price REAL, oi REAL, oi1h REAL)");
       this._sql.exec("CREATE TABLE IF NOT EXISTS mk_casc (t INTEGER, sym TEXT, side TEXT, oi1h REAL, move REAL)");
+      this._sql.exec("CREATE TABLE IF NOT EXISTS ch_log (t INTEGER, tps REAL, usual REAL, r REAL)");
     }
     return this._sql;
   }
@@ -174,13 +178,30 @@ export class Comms extends DurableObject {
       if (now - (this.mkPruned || 0) > 3600e3) { this.mkPruned = now; this.sql.exec("DELETE FROM mk_log WHERE t < ?", now - 14 * 864e5); }
     } catch (e) { console.error("market:", e && e.message); }
   }
+  /* ---- the Solana pulse (11 Dec 2026, src/chain.js): how busy the chain is against its last six hours ---- */
+  async chain() {
+    try {
+      const c = await readChain(this.env);
+      if (!c) return;
+      this.ch = c; await this.ctx.storage.put("ch", c);
+      this.cast({ t: "chain", r: c.r, tps: c.tps, usual: c.usual, h: c.h, at: c.at });
+      const now = Date.now();
+      this.sql.exec("INSERT INTO ch_log VALUES (?, ?, ?, ?)", now, c.tps, c.usual, c.r);
+      if (now - (this.chPruned || 0) > 3600e3) { this.chPruned = now; this.sql.exec("DELETE FROM ch_log WHERE t < ?", now - 14 * 864e5); }
+    } catch (e) { console.error("chain:", e && e.message); }
+  }
   /* per coin: the deepest hourly open-interest falls seen, how many minutes passed the cascade line, and the cascades called */
   marketLog() {
     const day = Date.now() - 864e5, week = Date.now() - 7 * 864e5;
     const per = this.sql.exec("SELECT sym, COUNT(*) AS minutes, MIN(oi1h) AS deepest, SUM(CASE WHEN oi1h <= -1.5 THEN 1 ELSE 0 END) AS past_line, MAX(t) AS last FROM mk_log WHERE t > ? GROUP BY sym", week).toArray();
     const today = this.sql.exec("SELECT sym, MIN(oi1h) AS deepest FROM mk_log WHERE t > ? GROUP BY sym", day).toArray();
     const casc = this.sql.exec("SELECT t, sym, side, oi1h, move FROM mk_casc ORDER BY t DESC LIMIT 50").toArray();
-    return new Response(JSON.stringify({ week: per, today, cascades: casc }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    /* the Solana pulse: the last reading, and per day the busiest ratio and the minutes past the wave line (1.3x) */
+    const chain = {
+      last: this.sql.exec("SELECT t, tps, usual, r FROM ch_log ORDER BY t DESC LIMIT 1").toArray()[0] || null,
+      days: this.sql.exec("SELECT CAST(t / 86400000 AS INTEGER) AS day, COUNT(*) AS minutes, MAX(r) AS busiest, SUM(CASE WHEN r >= 1.3 THEN 1 ELSE 0 END) AS past_wave, ROUND(AVG(tps)) AS avg_tps FROM ch_log WHERE t > ? GROUP BY day ORDER BY day DESC", week).toArray()
+    };
+    return new Response(JSON.stringify({ week: per, today, cascades: casc, chain }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
 
   /* who may talk: a rhoom holder, shown by the pass the wallet sign-in gave them (OPEN_CHAT=1 lets anyone, for testing) */
@@ -207,6 +228,9 @@ export class Comms extends DurableObject {
       ws.serializeAttachment(me);
       this.send(ws, { t: "welcome", you: id, talk: me.talk, log: await this.load(), online: this.online() });
       await this.recount();   /* and, with someone online, the market's minute starts if it had stopped */
+      /* the chain's last reading straight away, so a new rhoom's sky does not wait a minute for it */
+      if (!this.ch) this.ch = (await this.ctx.storage.get("ch")) || null;
+      if (this.ch && Date.now() - this.ch.at < 10 * 60e3) this.send(ws, { t: "chain", r: this.ch.r, tps: this.ch.tps, usual: this.ch.usual, h: this.ch.h || [], at: this.ch.at });
       return;
     }
     if (!a) return;

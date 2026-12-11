@@ -472,15 +472,22 @@ const Sky=(()=>{
   for(let i=0;i<N;i++){ const r=lerp(160,390,Math.pow(Math.random(),0.62)), y=Math.random()*2-1, th=Math.random()*TAU, rr=Math.sqrt(1-y*y);
     pos[i*3]=Math.cos(th)*rr*r; pos[i*3+1]=y*r; pos[i*3+2]=Math.sin(th)*rr*r; sz[i]=0.65+Math.pow(Math.random(),5)*4.4; sd[i]=Math.random(); }
   g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('aSize',new THREE.BufferAttribute(sz,1)); g.setAttribute('aSeed',new THREE.BufferAttribute(sd,1));
-  const SU={uTime:U.uTime,uPR:{value:renderer.getPixelRatio()}};
+  /* the Solana pulse (Chain, below): its own clock uTc, its pull uCh, and a wave of light (from uWv, front at uWr, strength uWa) */
+  const SU={uTime:U.uTime,uPR:{value:renderer.getPixelRatio()},uTc:{value:0},uCh:{value:0},uWv:{value:new THREE.Vector3(0,1,0)},uWr:{value:0},uWa:{value:0}};
   const soft=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:SU,transparent:true,depthWrite:false,depthTest:false,
     blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,
-    vertexShader:`uniform float uTime,uPR; attribute float aSize,aSeed; varying float vA; varying vec3 vC;
+    vertexShader:`uniform float uTime,uPR,uTc,uCh,uWr,uWa; uniform vec3 uWv; attribute float aSize,aSeed; varying float vA; varying vec3 vC;
       void main(){ vec3 p=position;   /* still: they twinkle, they never drift */
         vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv;
-        gl_PointSize=max(1.5,aSize*uPR*(270.0/max(1.0,-mv.z)));
-        float tw=0.55+0.45*sin(uTime*(0.8+aSeed*2.0)+aSeed*31.0);
-        vA=(0.18+aSeed*0.58)*tw; vC=mix(vec3(0.48,0.65,1.0),vec3(1.0,0.82,0.64),aSeed*aSeed); }`,
+        /* a wave of light: a front going out over the sky from one point; the stars it passes flare, a glow behind it */
+        float wf=0.0;
+        if(uWa>0.0){ float ang=acos(clamp(dot(normalize(p),uWv),-1.0,1.0)), dd=ang-uWr; wf=(exp(-dd*dd/0.008)+(dd<0.0?0.3*exp(dd/0.3):0.0))*uWa; }
+        gl_PointSize=max(1.5,aSize*uPR*(270.0/max(1.0,-mv.z))*(1.0+1.4*wf));
+        /* a busy chain: the stars' own clock (uTc) runs faster and the twinkle goes deeper and sharper, a sparkle */
+        float tw=0.55+0.45*sin(uTc*(0.8+aSeed*2.0)+aSeed*31.0);
+        tw=pow(tw,1.0+2.2*uCh)*(1.0+1.1*uCh);
+        vA=(0.18+aSeed*0.58)*tw*(1.0+3.2*wf); vC=mix(vec3(0.48,0.65,1.0),vec3(1.0,0.82,0.64),aSeed*aSeed);
+        vC=mix(vC,vec3(0.66,0.5,1.0),min(1.0,wf*0.6)); }`,
     fragmentShader:`varying float vA; varying vec3 vC;
       void main(){ float d=length(gl_PointCoord-0.5); if(d>0.5) discard;
         float k=exp(-d*12.0)+exp(-d*4.5)*0.3;
@@ -492,11 +499,44 @@ const Sky=(()=>{
   function apply(){ neb.visible=mode!=='old'; soft.visible=mode==='soft';
     if(X.stars) X.stars.visible=mode!=='soft'; (X.clouds||[]).forEach(c=>{ c.visible=mode==='old'; }); }
   apply();
-  return{U,get mode(){ return mode; },
+  return{U,SU,get mode(){ return mode; },
     next(){ mode=MODES[(MODES.indexOf(mode)+1)%MODES.length]; apply(); return mode; },
     update(t){ U.uTime.value=t; }};
 })();
 
+
+/* ---- the Solana pulse (11 Dec 2026): the sky's stars follow how busy the chain is ----
+   The worker reads Solana once a minute (server/src/chain.js) and the room puts the ratio in window.RH_CHAIN_R:
+   the last 10 minutes against the median of the last 6 hours. 1 is an ordinary hour.
+     always:        the stars' clock runs faster and their twinkle goes deeper and sharper (quieter than usual: a little slower)
+     from 1.3x:     waves of light roll across the stars, about every 40 s, down to every 7 s at 2.5x and over
+   Eased over about a minute and a half, so nothing jumps. Like the space weather it rests on a journey; the room
+   module's market reactive switch turns it off. Tuned in chain-lab.html (backups/mkchainlab.py). */
+const Chain=(()=>{
+  const SU=Sky.SU, W_AT=0.2;
+  const S={cur:0,tc:0,act:1,speed:1,c:0,tau:90,nextW:3,wave:null,over:null};
+  const cl=v=>Math.max(0,Math.min(1,v)), ease=v=>1-Math.pow(1-v,3);
+  const chOf=r=>Math.max(-0.3,Math.min(1,(r-1)/1.5));       /* 0 at usual, 1 at 2.5x; -0.3 at its quietest */
+  const _v=new V3();
+  /* a point on screen carried out along the view: the sky rides with the camera, so that is its direction there */
+  const onSky=(nx,ny)=>_v.set(nx,ny,0.5).unproject(camera).sub(camera.position).normalize().clone();
+  function wave(){ if(S.wave) return false; S.wave={t:0,dur:7.5}; SU.uWv.value.copy(onSky((Math.random()*2-1)*0.7,0.1+Math.random()*0.6)); return true; }
+  function update(dt){
+    const r=S.over!=null?S.over:(typeof window.RH_CHAIN_R==='number'?window.RH_CHAIN_R:1);
+    const on=window.RH_MKT_ON!==false, trip=J.mode==='trip';
+    S.act+=((trip||!on?0:1)-S.act)*rate(dt,1/8);
+    S.cur+=(chOf(r)-S.cur)*rate(dt,1/S.tau);
+    const c=S.cur*S.act, speed=c>=0?1+2.2*c:1+0.8*c;          /* the clock: up to 3.2x at the top, 0.76x when quiet */
+    S.tc+=dt*speed; S.speed=speed; S.c=c;
+    SU.uTc.value=S.tc; SU.uCh.value=Math.max(0,c);
+    if(c>W_AT&&S.act>0.5){ S.nextW-=dt; if(S.nextW<=0){ wave(); S.nextW=(40+(7-40)*cl((c-W_AT)/(1-W_AT)))*(0.8+0.4*Math.random()); } } else S.nextW=3;
+    const w=S.wave;
+    if(w){ w.t+=dt; const v=w.t/w.dur;
+      SU.uWr.value=ease(cl(v))*Math.PI*0.95; SU.uWa.value=S.act*cl(w.t/0.35)*(1-cl((v-0.65)/0.35));
+      if(v>=1){ S.wave=null; SU.uWa.value=0; } }
+  }
+  return{update,wave,S};
+})();
 
 /* ---- pings (fps-lab) ---- */
 /* ---------- pings: lights out in the dark that answer your rhoom (fps-lab: no drones needed) ----------
@@ -681,8 +721,10 @@ function drawSignal(t){
       g.addColorStop(0,col+'cc'); g.addColorStop(1,col+'00');
       sgx.strokeStyle=g; sgx.lineWidth=1; sgx.globalAlpha=0.75*A; sgx.setLineDash([2,5]); sgx.lineDashOffset=-t*14;
       sgx.beginPath(); sgx.moveTo(x0,y0); sgx.lineTo(x0+dx*len,y0+dy*len); sgx.stroke(); sgx.setLineDash([]);
-      sgx.globalAlpha=0.5*A; sgx.strokeStyle=col; sgx.beginPath(); sgx.arc(S.sx,S.sy,S.rpx+4,0,TAU); sgx.stroke();
-      if(S.P.D.rare){ sgx.strokeStyle='#FFD98A'; sgx.globalAlpha=(0.45+0.25*Math.sin(t*2))*A; sgx.setLineDash([1,6]); sgx.lineDashOffset=t*6;
+      /* the ring marks a place you are heading for; once you have arrived it goes (11 Dec: a flat circle that did not turn with the planet) */
+      const there=S===slotCur&&J.mode!=='trip';
+      if(!there){ sgx.globalAlpha=0.5*A; sgx.strokeStyle=col; sgx.beginPath(); sgx.arc(S.sx,S.sy,S.rpx+4,0,TAU); sgx.stroke(); }
+      if(S.P.D.rare&&!there){ sgx.strokeStyle='#FFD98A'; sgx.globalAlpha=(0.45+0.25*Math.sin(t*2))*A; sgx.setLineDash([1,6]); sgx.lineDashOffset=t*6;
         sgx.beginPath(); sgx.arc(S.sx,S.sy,S.rpx+10,0,TAU); sgx.stroke(); sgx.setLineDash([]); }
       sgx.globalAlpha=1; } }
     /* the name and the time: not for a place you have left, it just shrinks back to a point of light */
@@ -1383,9 +1425,11 @@ const NAV_DOT='<svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5"
 const navRow=(ic,k,v)=>'<div class="nr"><span class="nk">'+ic+k+'</span><span class="nv">'+v+'</span></div>';
 function navTick(t){
   if(t-navAt<0.25) return; navAt=t;
-  /* nothing heard yet: a quiet SPACE · SCAN, low in the middle */
-  { const hEl=$('scanHint'), G=window.RH_GATE;
-    if(hEl) hEl.classList.toggle('on',!RJ.guest&&!J.sig.some(s=>!s.resume)&&J.mode!=='trip'&&!Scan.on&&!Chart.on&&!(G&&G.zgoal>0.5)); }
+  /* the next thing Space does, quietly, low in the middle: SCAN, then NEAREST, then SET OFF */
+  { const hEl=$('scanHint'), G=window.RH_GATE, st=spaceStep();
+    const on=!!st&&!RJ.guest&&!Chart.on&&!(G&&G.zgoal>0.5)&&!(st==='scan'&&Scan.on);
+    if(hEl){ hEl.classList.toggle('on',on);
+      if(on){ const tx='SPACE · '+st.toUpperCase(); if(hEl._t!==tx){ hEl._t=tx; hEl.textContent=tx; hEl.dataset.t=tx; } } } }
   /* 10 Dec: POS, CORE, LOOK and COURSE are gone; the space weather is the readout now (the room draws its row) */
   const html=window.RH_WX_ROW?window.RH_WX_ROW():'';
   /* 8 Dec: the live count moved to the name pill (every rhoom online, from comms) */
@@ -2228,7 +2272,7 @@ function place(t,dt,rr,ee,ty,starA,drag){
   skyG.position.copy(camera.position);
   if(X.stars){ X.stars.position.copy(camera.position); X.stars.scale.setScalar(1); X.stars.quaternion.setFromAxisAngle(Y,starA); if(X.starU&&X.starU.uZ) X.starU.uZ.value=1; }
   (X.clouds||[]).forEach((c,i)=>{ c.position.copy(cloudBase[i]).add(camera.position); });
-  Sky.update(t);
+  Sky.update(t); Chain.update(dt);
   /* the room's slow turn only while it is just the room */
   cam.drift+=((J.mode==='idle'&&!J.sig.some(s=>s.lit>=0)&&!turnTo&&!Chart.on?1:0)-cam.drift)*rate(dt,0.8);
   Motion.update(dt,t,16.8);
@@ -2282,6 +2326,15 @@ glc.addEventListener('pointerup',e=>{ if(!down0||Math.hypot(e.clientX-down0.x,e.
   [slotCur,slotNext].forEach(S=>{ if(S.P&&S.onScreen&&S.a>0.2&&Math.hypot(e.clientX-S.sx,e.clientY-S.sy)<Math.max(S.rpx,12)+12){ S.info=S.info>now?0:now+7; busy(); } }); });
 ['pointerdown','wheel','keydown'].forEach(ev=>addEventListener(ev,()=>{ lastTouch=performance.now()/1000; },{capture:true,passive:true}));
 addEventListener('pointerdown',()=>Snd.ensure(),{once:true});
+/* Space, three presses to a journey (11 Dec): scan; then the nearest place that answered; then set off.
+   On arrival the answers are gone (setting off clears them), so the next press scans again. */
+function spaceStep(){
+  if(J.mode==='trip') return null;
+  if(RJ.chosen>=0) return 'set off';
+  if(J.sig.some(s=>s.lit>=0&&!s.resume)) return 'nearest';     /* a scan has answered (a kept course alone is not a scan) */
+  return 'scan';
+}
+function nearestHeard(){ let best=-1, bd=Infinity; J.sig.forEach((s,i)=>{ if(s.lit>=0&&s.d<bd){ bd=s.d; best=i; } }); return best; }
 /* something else has the screen: the log, the far reaches, the sound, a world up close, or the door */
 const covered=()=>['voyage','reaches','sound','pview'].some(id=>{ const e=$(id); return e&&!e.hidden&&!e.classList.contains('out'); })
   ||(window.RH_GATE&&window.RH_GATE.zgoal>0.5);
@@ -2290,7 +2343,12 @@ addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||covered()) return;
   if(e.code==='Space'){ e.preventDefault(); if(e.repeat||RJ.guest) return; if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
     if(J.mode==='trip') return;   /* on a journey the only thing to do is stop (10 Nov) */
-    if(!Scan.on){ Snd.ensure(); if(Chart.on) $('mapScan').click(); else Scan.fire(); } return; }
+    if(Chart.on){ if(!Scan.on){ Snd.ensure(); $('mapScan').click(); } return; }   /* on the chart Space only scans */
+    const st=spaceStep(); Snd.ensure();
+    if(st==='set off') RJ.setOff();
+    else if(st==='nearest'){ const i=nearestHeard(); if(i>=0) choose(i); }
+    else if(!Scan.on) Scan.fire();
+    return; }
   if(e.repeat) return;
   if(e.key==='m'||e.key==='M'){ Snd.ensure(); Chart.on?Chart.close():Chart.open(); }
   else if(e.key==='Escape'&&Chart.on) Chart.close();
@@ -2307,7 +2365,7 @@ window.RH_V={
   face(s){ faceSig(s); }, hover(i){ Mini.hover(i); }, ping(i){ Mini.ping(i); }
 };
 window.SCAN_PEERS=PEERS;
-window.RH_VOY={J,NAV,Scan,Chart,Dust,FP,Sky,Pings,W,camera,get slot(){ return slotCur; },get next(){ return slotNext; },get cam(){ return cam; },get fp(){ return fpK; },get room(){ return roomOut; },
+window.RH_VOY={J,NAV,Scan,Chart,Dust,FP,Sky,Chain,Pings,W,camera,get slot(){ return slotCur; },get next(){ return slotNext; },get cam(){ return cam; },get fp(){ return fpK; },get room(){ return roomOut; },
   get plain(){ return plainOn; },set glowAlways(v){ glowAlways=!!v; }};   /* plain: the voyage glow is resting (calm room) */   /* for poking at it from the console */
 Sky.update(0);
 
