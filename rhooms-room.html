@@ -3994,7 +3994,7 @@ const Market=(()=>{
       const a=T[0].at, span=Math.max(1,T[T.length-1].at-a), k=span>55000?55000/span:1;
       T.forEach(t=>setTimeout(()=>{ const q=P(); if(q) play(q,{sym:t.sym,side:t.side,usd:t.usd,at:t.at}); },(t.at-a)*k+300));
     }
-    if(m.cascade&&m.cascade.side){ const dir=m.cascade.side==='sell'?'liq':'squeeze', o={info:{sym:m.cascade.sym,oi:m.cascade.oi}};
+    if(m.cascade&&m.cascade.side){ const dir=m.cascade.side==='sell'?'liq':'squeeze', o={info:{sym:m.cascade.sym,oi:m.cascade.oi,usd:+m.cascade.usd||0}};
       if(document.hidden&&p.earCascade) p.earCascade(dir,o); else p.cascade(dir,o); }
   }
   return {take};
@@ -8046,7 +8046,11 @@ function boot(THREE){
   const rnd=v=>Math.round(v*10)/10;
   let markShown=-1;
 
+  /* 11 Dec: the orbit is off. It showed everyone in a shared room; with one rhoom it only circled you. Kept for a
+     new purpose later (others online riding your orbit was one idea): set ORBIT_ON to bring it back */
+  const ORBIT_ON=false;
   function drawMarks(t,dt,rr){
+    if(!ORBIT_ON){ if(markShown!==-2){ markShown=-2; svg.style.display='none'; } return; }
     PEOPLE.forEach(p=>{ if(!p._mk) addMark(p); });
     for(let k=MARKS.length-1;k>=0;k--){ const m=MARKS[k];
       if(m.p.gone){ m.g.remove(); delete m.p._mk; MARKS.splice(k,1); } }
@@ -8367,6 +8371,7 @@ function boot(THREE){
   /* shown while market reactive is on (the room module's switch) */
   const shown=()=>{ box.hidden=window.RH_MKT_ON===false; }; shown(); setInterval(shown,1000);
   const usd=v=>v>=1e6?'$'+(v/1e6).toFixed(v>=1e7?0:1)+'M':'$'+Math.round(v/1e3)+'K';
+  const money=v=>v>=1e9?'$'+(v/1e9).toFixed(v>=1e10?0:1)+'B':usd(v);
   /* the strength of every line by its place from the newest */
   function settle(){ const rows=[...box.children].filter(r=>r!==wait).reverse();
     rows.forEach((r,i)=>{ if(i>=FULL+FADE.length) r.remove(); else r.style.opacity=i<FULL?1:FADE[i-FULL]; }); }
@@ -8399,10 +8404,11 @@ function boot(THREE){
       const parts=[[span(row,'b'),d.side==='sell'?'cascade ▼':'squeeze ▲'],[span(row,'u'),(I.sym?I.sym+' ':'')+(d.side==='sell'?'longs liquidated':'shorts liquidated')]];
       /* a real one says how far open interest fell in the hour */
       if(isFinite(I.oi)){ const o=span(row,'u'); o.className='oi'; parts.push([o,'oi '+(I.oi<0?'−':'+')+Math.abs(I.oi).toFixed(1)+'% 1h']); }
-      type(parts); row.appendChild(c); casc={row,c,n:0};
+      type(parts); row.appendChild(c); casc={row,c,n:0,N:d.n||22,usd:I.usd>0?I.usd:0};
     } else if(d.kind==='hit'&&casc){
-      casc.n++; casc.c.textContent='×'+casc.n; casc.row.classList.remove('hit'); void casc.row.offsetWidth; casc.row.classList.add('hit');
-    } else if(d.kind==='crash'&&casc){ casc=null; }
+      /* the dollars wiped build up as the pings land, to the full figure on the last (a cascade with no figure says nothing) */
+      casc.n++; if(casc.usd) casc.c.textContent=money(casc.usd*Math.min(1,casc.n/casc.N))+' wiped'; casc.row.classList.remove('hit'); void casc.row.offsetWidth; casc.row.classList.add('hit');
+    } else if(d.kind==='crash'&&casc){ if(casc.usd) casc.c.textContent=money(casc.usd)+' wiped'; casc=null; }   /* the break: the full figure */
   });
 })();
 </script>

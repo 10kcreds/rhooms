@@ -64,7 +64,7 @@ Everything that reacts:
 | **Space weather** | The galaxy's colours follow the market. Calm navy when prices are steady; green, blue and violet auroras as the market rises; red, with the galaxy darkening, as it falls. | BTC, ETH and SOL prices (CoinGecko), read every 5 minutes |
 | **Live conditions** | The readout in the corner (`LIVE CONDITIONS STORM ↓`) opens a short report: the market's state in plain words, BTC, ETH and SOL with their moves, and the total market cap. Below it, Solana's transactions per second right now against its usual, with the last six hours drawn as a line. | The same reading, and the Solana pulse |
 | **Market pings** | Big BTC, ETH and SOL trades fly into the rhoom as lights and soft tones: green for a buy, red for a sell, bigger trades brighter and longer. Each is typed into a short list in the corner with its size and how long ago it happened. | On-chain trades (CoinGecko), read every minute |
-| **Cascades** | When leveraged traders are wiped out, a long run of pings sweeps through the room, a low rumble builds, and the sky breaks into a storm. | Open interest across the derivatives market (CoinGecko), every minute |
+| **Cascades** | When leveraged traders are wiped out, a long run of pings sweeps through the room, a low rumble builds, and the sky breaks into a storm. The line in the corner counts up the dollars wiped. | Open interest across the derivatives market (CoinGecko), every minute |
 | **By ear** | With the rhoom in a background tab, the pings and cascades keep playing as sound alone, and the lines are waiting in the corner when you come back. | The same feed |
 | **The Solana pulse** | The stars twinkle faster and harder as Solana gets busier than usual, and in a real burst, waves of light roll across them. | Solana's own transaction counts (the chain's RPC), every minute |
 
@@ -223,8 +223,9 @@ cascades, no light, and the lines are waiting in the corner when I come back.
 
 When leveraged positions are wiped out across the market, a **cascade** sweeps through the room: a long run of
 pings, a rumble that builds, a crash of light, and the sky thrown into a storm for a couple of minutes. One line
-counts it: `CASCADE ▼ BTC LONGS LIQUIDATED OI −2.1% 1H ×22` (or `SQUEEZE ▲`, when it is shorts being wiped out as
-the price runs up).
+tells it: `CASCADE ▼ BTC LONGS LIQUIDATED OI −2.1% 1H $750M WIPED` (or `SQUEEZE ▲`, when it is shorts being wiped
+out as the price runs up). The dollar figure counts up as the pings land: it is how much open interest left the
+market in that hour (open interest is in dollars, so a 2.1% fall on $35B is about $750M).
 
 Some people find this distracting, so the room module has a **market reactive** switch (on by default). It turns off
 pings and cascades; the slow space weather in the sky stays.

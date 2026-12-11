@@ -129,7 +129,9 @@ export async function readMarket(env, st, wxCoins) {
     if (move == null || !isFinite(oi1h)) continue;
     if (oi1h <= OI_DROP && Math.abs(move) >= PX_MOVE && now - (st.rest[sym] || 0) >= REST_MS && !cascade) {
       st.rest[sym] = now;
-      cascade = { sym, side: move < 0 ? "sell" : "buy", oi: Math.round(oi1h * 10) / 10, move: Math.round(move * 10) / 10, at: now };
+      /* the dollars wiped: open interest is in dollars, and it fell oi1h% in the hour: before - now = now * -oi1h / (100 + oi1h) */
+      const oiNow = Number(r.open_interest) || 0, usd = oiNow > 0 ? Math.round(oiNow * -oi1h / (100 + oi1h)) : 0;
+      cascade = { sym, side: move < 0 ? "sell" : "buy", oi: Math.round(oi1h * 10) / 10, move: Math.round(move * 10) / 10, usd, at: now };
     }
   }
   return { trades: fresh, cascade, rows };
