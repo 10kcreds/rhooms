@@ -98,9 +98,11 @@ function glowSpr(){ const s=glowPool.pop()||(()=>{ const q=new THREE.Sprite(new 
   s.visible=false; return s; }
 const freeSpr=s=>{ if(s){ s.visible=false; glowPool.push(s); } };
 let pulsing=0;
-function ping(u,n,send,big){
+/* the regular pings' colours: the neon set without its green and red (10 Dec), which now mean a market buy or sell */
+const AMB_NEON=NEON.filter(c=>{ const h=c.getHSL({}).h; return !(h<0.05||h>0.95||(h>0.22&&h<0.42)); });
+function ping(u,n,send,big,col){
   if(u.pulse) return;
-  const c=NEON[Math.floor(Math.random()*NEON.length)].clone();
+  const c=col?col.clone():AMB_NEON[Math.floor(Math.random()*AMB_NEON.length)].clone();
   u.m.uniforms.uC.value.copy(c);
   u.pulse={t:0,c,send:!!send,big:big||1,n};
   if(!u.halo){ u.halo=glowSpr(); u.core=glowSpr(); }
@@ -502,16 +504,18 @@ const Sky=(()=>{
    In the room: round it, the light lands on the console and the room takes its colour.
    Travelling: out ahead in the window, and the light comes in past you; the window's edge catches it. */
 const Pings=(()=>{
-  const pool=[0,1,2].map(()=>({pos:new V3(),to:null,arc:1,m:{uniforms:{uC:{value:new THREE.Color()}}},k:0,hidden:false,pulse:null,halo:null,core:null}));
-  const land=[], _f=new V3(), _r=new V3(), _u=new V3();
+  const mk=()=>({pos:new V3(),to:null,arc:1,m:{uniforms:{uC:{value:new THREE.Color()}}},k:0,hidden:false,pulse:null,halo:null,core:null});
+  const pool=[0,1,2].map(mk);
+  /* a free unit; a cascade needs more of them at once, so the pool grows (to 16) when it has to */
+  const unit=()=>pool.find(q=>!q.pulse)||(pool.length<16?(pool.push(mk()),pool[pool.length-1]):null);
+  const land=[], due=[], _f=new V3(), _r=new V3(), _u=new V3();
   /* the wait to the next one: never regular. Mostly a long while (a floor, plus a long random tail),
      and about one time in eight a second follows almost at once */
   const gap=()=>{ const m=J.mode==='trip'?1:J.mode==='break'?1.5:1.25;
     if(Math.random()<0.12) return 0.5+Math.random()*2.2;
     return m*Math.min(110,16+Math.random()*10-Math.log(1-Math.random()*0.999)*24); };
-  let next=performance.now()/1000+6+Math.random()*10;
-  function fire(){
-    const u=pool.find(q=>!q.pulse); if(!u) return;
+  let next=performance.now()/1000+6+Math.random()*10, clock=performance.now()/1000, lastFlash=-9;
+  function place(u){
     if(fpK>0.5){
       camera.getWorldDirection(_f); _r.crossVectors(_f,Y).normalize(); _u.crossVectors(_r,_f).normalize();
       const d=45+Math.random()*55, a=(Math.random()<0.5?-1:1)*(0.12+Math.random()*0.3), b=(Math.random()-0.45)*0.34;
@@ -520,15 +524,107 @@ const Pings=(()=>{
     } else {
       const a=Math.random()*TAU, r=9+Math.random()*10; u.pos.set(Math.cos(a)*r,0.5+Math.random()*6,Math.sin(a)*r); u.to=null; u.arc=1; u.us=Math.max(1,camera.position.distanceTo(u.pos)/13);
     }
-    ping(u,22,true,1.25+Math.random()*0.35); busy(4); Snd.glint();
+  }
+  function fire(){
+    const u=unit(); if(!u) return;
+    place(u); ping(u,22,true,1.25+Math.random()*0.35); busy(4); Snd.glint();
     land.push({t:0,at:P_C+0.55+Math.min(0.6,u.pos.distanceTo(u.to||RHOME)*0.012),c:u.pulse.c});
   }
-  return{fire,
+
+  /* ---------- market pings (10 Dec 2026, pings-lab.html first) ----------
+     The same pings, sent by the market: a big BTC, ETH or SOL trade breathes out in the dark and lands in the rhoom.
+     A buy comes in the rising aurora's colours and its note lifts; a sell comes in red and its note sinks.
+     Every coin sings the same note (D5); a bigger trade is a bigger light and a longer note.
+     A cascade (a run of liquidations) is many of them, faster and faster, stepping down the scale (up, for a squeeze),
+     over a swelling rumble, and it breaks in one shockwave through the room.
+     They read the market as it is: buys and sells whatever the weather. The random pings carry on beside them as their
+     own layer (a different sound: no glide, the plain landing), so the room is never silent. */
+  const MK={on:false,last:-1e9,glide:2,lv:1,voice:'glass',flashGap:0.45};
+  const COIN={BTC:{f:587.33,c:[0,0]},ETH:{f:587.33,c:[1,1]},SOL:{f:587.33,c:[2,2]}};
+  /* one strong green for every buy, one strong red for every sell, whatever the coin (10 Dec: the per-coin shades read as blue and violet).
+     Little blue in the green and little green in the red, so the comet's brightened trail stays green or red, not mint or pink */
+  const GREEN=new THREE.Color(0.05,1.0,0.2), RED=new THREE.Color(1.0,0.05,0.09);
+  const COL={buy:[GREEN,GREEN,GREEN],sell:[RED,RED,RED]};
+  /* three sizes, set per coin against what it really trades on-chain: a ping, a big one, a whale (the octave below) */
+  /* set 10 Dec from a day of on-chain trades so each coin comes through about as often: ~180 pings a day each, a few bigs an hour in all, ~10 whales a day */
+  const TIERS={SOL:[2e4,5e4,1e5],ETH:[1e5,2.5e5,5e5],BTC:[1e5,2.5e5,5e5]}, BIG=[0.95,1.3,1.8];   /* ETH from $100k: most bigger ETH trades are bots (filtered by the server) */
+  const tierOf=(sym,usd)=>{ const t=TIERS[sym]||TIERS.SOL; return usd>=t[2]?2:usd>=t[1]?1:0; };
+  /* what happened, for the lines in the readout (the room writes them): a trade as it lands, a cascade as it starts, each hit, its break */
+  const tell=d=>{ try{ dispatchEvent(new CustomEvent('rh-market',{detail:d})); }catch(e){} };
+  /* the room module's switch (market reactive, on unless turned off): off, the market sends nothing and the random pings stay */
+  const live=()=>window.RH_MKT_ON!==false;
+  function trade(o){
+    const side=o.side==='sell'?'sell':'buy';
+    if(!live()) return 'off';
+    const u=unit(); if(!u) return 'busy';
+    const cn=COIN[o.sym]||COIN.BTC, tier=tierOf(o.sym,o.usd||0), big=o.big||BIG[tier];
+    const c=COL[side][cn.c[0]];
+    MK.last=clock; place(u); ping(u,Math.round(16+12*big),true,big*(1.05+Math.random()*0.2),c); busy(4);
+    Snd.mglint({f:o.f||cn.f,side,big,glide:MK.glide,lv:MK.lv,voice:MK.voice});
+    land.push({t:0,at:P_C+0.55+Math.min(0.6,u.pos.distanceTo(u.to||RHOME)*0.012),c:u.pulse.c,side,big,mk:true,
+      say:o.cascade?{kind:'hit',side}:{kind:'trade',sym:o.sym||'SOL',side,usd:o.usd||0,tier,at:o.at||Date.now()}});
+    return 'played';
+  }
+  /* the scale a cascade walks: G major pentatonic, two and a half octaves */
+  const LADDER=[1567.98,1318.51,1174.66,987.77,783.99,659.25,587.33,493.88,392.00,329.63,293.66,246.94,196.00];
+  function cascade(dir,o){
+    if(!live()) return 'off';
+    const side=dir==='squeeze'?'buy':'sell', n=22, T=10.5, now=clock;
+    const pick=()=>{ const r=Math.random(); return r<0.45?'BTC':r<0.75?'ETH':'SOL'; };
+    MK.last=now; Snd.rumble(T+1.2,side,MK.lv); tell({kind:'cascade',side,n,info:o&&o.info});
+    for(let i=0;i<n;i++){
+      const k=i/(n-1), at=now+T*Math.pow(i/n,0.55);
+      const step=Math.min(LADDER.length-1,Math.floor(k*(LADDER.length-1)+0.5)), f=side==='sell'?LADDER[step]:LADDER[LADDER.length-1-step];
+      due.push({at,fn:()=>trade({sym:pick(),side,big:0.9+1.0*k,f,cascade:true})});
+    }
+    due.push({at:now+T+1.25,fn:()=>{
+      const c=COL[side][0].clone(), still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+      /* with reduced motion asked for: no shockwave, no burst, no wash over the screen; the sound and the room's colour stay */
+      if(!still){ Motion.rip(new V3(),c,1.8,true); Sparks.emit(RHOME,c,90,unitScale*11); wash.t=0; wash.home=true; wash.k=1.25; wash.c.copy(c); }
+      roomFlash(c); FP.flash(c); lastFlash=clock; Snd.crash(side,MK.lv); busy(6); tell({kind:'crash',side});
+      if(window.RH_WX_SURGE) window.RH_WX_SURGE(side==='sell'?-0.95:0.95,0.95,120);
+    }});
+    return 'played';
+  }
+  /* 11 Dec: the market by ear, for when the rhoom's tab is hidden (you're working in another tab, the room isn't drawn).
+     The same sounds as a ping, on plain timers instead of the frame loop: the glide as it sets off, its landing a moment later,
+     and the line in the readout, so you see what you heard when you come back. No light: nothing is on screen to show it */
+  const later=(ms,fn)=>setTimeout(fn,ms);
+  function ear(o){
+    if(!live()) return 'off';
+    if(!Snd.ensure()) return 'mute';
+    const side=o.side==='sell'?'sell':'buy', cn=COIN[o.sym]||COIN.BTC, tier=tierOf(o.sym,o.usd||0), big=o.big||BIG[tier];
+    MK.last=clock; Snd.mglint({f:o.f||cn.f,side,big,glide:MK.glide,lv:MK.lv,voice:MK.voice});
+    later(800,()=>{ Snd.mhome(side,big,MK.lv);
+      tell(o.cascade?{kind:'hit',side}:{kind:'trade',sym:o.sym||'SOL',side,usd:o.usd||0,tier,at:o.at||Date.now()}); });
+    return 'heard';
+  }
+  function earCascade(dir,o){
+    if(!live()) return 'off';
+    if(!Snd.ensure()) return 'mute';
+    const side=dir==='squeeze'?'buy':'sell', n=22, T=10.5;
+    const pick=()=>{ const r=Math.random(); return r<0.45?'BTC':r<0.75?'ETH':'SOL'; };
+    Snd.rumble(T+1.2,side,MK.lv); tell({kind:'cascade',side,n,info:o&&o.info});
+    for(let i=0;i<n;i++){
+      const k=i/(n-1), step=Math.min(LADDER.length-1,Math.floor(k*(LADDER.length-1)+0.5)), f=side==='sell'?LADDER[step]:LADDER[LADDER.length-1-step];
+      later(1000*T*Math.pow(i/n,0.55),()=>ear({sym:pick(),side,big:0.9+1.0*k,f,cascade:true}));
+    }
+    later(1000*(T+1.25),()=>{ Snd.crash(side,MK.lv); tell({kind:'crash',side});
+      if(window.RH_WX_SURGE) window.RH_WX_SURGE(side==='sell'?-0.95:0.95,0.95,120); });
+    return 'heard';
+  }
+  return{fire,trade,cascade,ear,earCascade,MK,TIERS,wake(){ Snd.ensure(); },get live(){ return live(); },
     get n(){ let n=0; pool.forEach(q=>{ if(q.pulse) n++; }); return n; },
     update(dt,now){
+      clock=now;
+      for(let i=due.length-1;i>=0;i--) if(now>=due[i].at){ const d=due[i]; due.splice(i,1); d.fn(); }
       if(now>next){ if(Scan.on) next=now+1+Math.random()*3; else { fire(); next=now+gap(); } }
       pool.forEach(u=>{ if(u.pulse){ const k=breathe(u,dt); } });
-      for(let i=land.length-1;i>=0;i--){ const L=land[i]; L.t+=dt; if(L.t>=L.at){ roomFlash(L.c); FP.flash(L.c); Snd.home(); land.splice(i,1); } } }};
+      for(let i=land.length-1;i>=0;i--){ const L=land[i]; L.t+=dt; if(L.t>=L.at){
+        /* the room's light changes at most about twice a second, however fast a cascade lands */
+        if(now-lastFlash>=MK.flashGap){ roomFlash(L.c); FP.flash(L.c); lastFlash=now; }
+        if(L.mk){ Snd.mhome(L.side,L.big,MK.lv); if(L.say) tell(L.say); } else Snd.home();
+        land.splice(i,1); } } }};
 })();
 
 
@@ -986,6 +1082,29 @@ const Snd=(()=>{
     glint(){ if(!ac) return; const t=ac.currentTime+0.01, f=PENT[Math.floor(Math.random()*5)]/2;
       tone('sine',f,t,0.04,1.8,0.02,[rev,dl]); tone('sine',f*1.5,t+0.09,0.04,1.4,0.008,[rev]); },
     home(){ if(!ac) return; const t=ac.currentTime+0.01; tone('sine',261.63,t,0.01,1.2,0.025,[out,rev]); hiss(t,0.6,0.012,3000,700,[rev]); },
+    /* market pings: the coin's note, lifting a little on a buy, sinking on a sell; a whale adds the octave below.
+       Three voices to choose between in the lab: glass (the random ping's own), bell, sonar */
+    mglint(o){ if(!ac) return; const t=ac.currentTime+0.01, up=o.side==='buy', f=o.f, f2=f*Math.pow(2,(up?1:-1)*o.glide/12),
+        s=o.big, pk=0.022*o.lv*Math.min(1.7,0.6+0.55*s), L=1+0.5*(s-1);
+      if(o.voice==='bell'){ tone('sine',f,t,0.004,2.4*L,pk*1.1,[out,rev,dl],f2); tone('sine',f*2.76,t,0.002,0.5*L,pk*0.3,[out,rev],f2*2.76); tone('sine',f*5.4,t,0.001,0.16,pk*0.12,[rev]); }
+      else if(o.voice==='sonar'){ tone('sine',f/2,t,0.015,2.6*L,pk*1.5,[out,rev,dl],f2/2); tone('sine',f,t+0.02,0.01,0.6,pk*0.35,[rev,dl],f2); hiss(t,0.5,0.006,up?1800:2600,up?2600:1500,[rev]); }
+      else { tone('sine',f,t,0.04,1.8*L,pk,[rev,dl],f2); tone('sine',f*1.5,t+0.09,0.04,1.4*L,pk*0.4,[rev],f2*1.5); }
+      if(s>1.5) tone('sine',f/2,t+0.02,0.05,2.2,pk*0.55,[out,rev],f2/2); },
+    /* it lands: middle C, nudged up a step for a buy with a fifth above it, down a step for a sell with the octave below, darker */
+    mhome(side,big,lv){ if(!ac) return; const t=ac.currentTime+0.01, pk=0.024*lv*Math.min(1.5,0.7+0.4*big);
+      if(side==='buy'){ tone('sine',261.63,t,0.01,1.2,pk,[out,rev],293.66); tone('sine',392,t+0.07,0.01,1.0,pk*0.35,[rev],440); hiss(t,0.6,0.012*lv,3000,1100,[rev]); }
+      else { tone('sine',261.63,t,0.01,1.3,pk,[out,rev],233.08); tone('sine',130.81,t+0.02,0.02,1.4,pk*0.6,[out,rev],116.54); hiss(t,0.7,0.014*lv,1400,320,[rev]); } },
+    /* a cascade's floor: a low swell under the run of pings, cut by the crash */
+    rumble(d,side,lv){ if(!ensure()) return; const t=ac.currentTime+0.02, pk=0.09*lv;
+      const g=ac.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(pk,t+d*0.92); g.gain.exponentialRampToValueAtTime(0.0001,t+d+0.15); g.connect(out); g.connect(rev);
+      [[41.2,1],[55,0.7],[61.7,0.4]].forEach(([f,k])=>{ const o=ac.createOscillator(), h=ac.createGain(); o.type='sine'; o.frequency.setValueAtTime(f,t);
+        o.frequency.linearRampToValueAtTime(side==='sell'?f*0.94:f*1.06,t+d); h.gain.value=k; o.connect(h); h.connect(g); o.start(t); o.stop(t+d+0.2); });
+      hiss(t,d,0.05*lv,side==='sell'?260:120,side==='sell'?90:420,[out,rev]); },
+    /* the break: a crack, a deep drop, and one long tone falling an octave (a sell-off) or rising one (a squeeze) */
+    crash(side,lv){ if(!ensure()) return; const t=ac.currentTime+0.005, up=side==='buy';
+      hiss(t,0.5,0.13*lv,3400,160,[out,rev]); tone('sine',60,t,0.004,1.9,0.5*lv,[out],22);
+      tone('sine',up?392:392,t+0.05,0.03,3.2,0.045*lv,[out,rev,dl],up?784:196);
+      tone('triangle',up?196:196,t+0.05,0.05,3.0,0.02*lv,[rev],up?392:98); },
     tick(on){ if(!ensure()) return; const t=ac.currentTime+0.01; tone('triangle',on?880:660,t,0.002,0.09,0.03,[out,rev]); },
     commit(){ if(!ensure()) return; const t=ac.currentTime+0.01;
       tone('sine',659.25,t,0.004,0.5,0.04,[out,rev]); tone('sine',987.77,t+0.11,0.004,0.9,0.04,[out,rev,dl]); },
@@ -1251,11 +1370,12 @@ function drawBrackets(t){
 /* click a bracket to pick it */
 glc.addEventListener('pointerup',e=>{ if(!down0||Math.hypot(e.clientX-down0.x,e.clientY-down0.y)>5) return;
   let best=null, bd=1e9; hits.forEach(q=>{ const d=Math.hypot(e.clientX-q.x,e.clientY-q.y); if(d<q.r&&d<bd&&q.i>=0){ bd=d; best=q; } });
-  if(best) choose(best.i); });
+  /* and its signal plays, as when it is picked in the journey (11 Dec) */
+  if(best){ choose(best.i); const q=RJ.nav.sig[best.i]; if(RJ.nav.chosen===best.i&&q&&RJ.signal) RJ.signal(q); } });
 
 
 /* ---- nav (fps-lab) ---- */
-/* ---------- the readout, bottom left: where you are, the core, where you look, the course ----------
+/* ---------- the readout, bottom left: since 10 Dec only the space weather (was: where you are, the core, where you look, the course) ----------
    10 Nov: in the style of Sojourner's bearings panel. 28 Nov: the compass is gone, the rows stand on their own. */
 let navAt=0, navMode='idle', tripAt=0;
 const NAV_ARW='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 8L8 2M3.6 2H8v4.4"/></svg>';
@@ -1266,15 +1386,8 @@ function navTick(t){
   /* nothing heard yet: a quiet SPACE · SCAN, low in the middle */
   { const hEl=$('scanHint'), G=window.RH_GATE;
     if(hEl) hEl.classList.toggle('on',!RJ.guest&&!J.sig.some(s=>!s.resume)&&J.mode!=='trip'&&!Scan.on&&!Chart.on&&!(G&&G.zgoal>0.5)); }
-  const h=herePos(), cd=Math.hypot(h.x,h.y,h.z||0);
-  const f=v=>(v<0?'−':'')+Math.abs(v).toFixed(2);
-  const fw=camera.getWorldDirection(new V3()), lb=Math.atan2(fw.x,fw.z), le=Math.round(Math.asin(clamp(fw.y,-1,1))*180/Math.PI);
-  /* space weather (11 Dec) leads: it is what the sky is showing */
-  let html=(window.RH_WX_ROW?window.RH_WX_ROW():'')+navRow(NAV_ARW,'pos','<b>'+f(h.x)+' · '+f(h.y)+' · '+f(h.z||0)+'</b><u>LY</u>')+
-    navRow(NAV_DOT,'core','<i>'+W.lyTxt(cd)+'</i><u>RIM '+W.lyTxt(Math.max(0,W.RG-cd))+'</u>')+
-    navRow(NAV_ARW,'look','<b>'+W.deg(lb<0?lb+TAU:lb)+'</b><u>/</u><b>'+(le>=0?'+':'−')+Math.abs(le)+'°</b>');
-  if(J.mode==='trip'&&J.dest){ const d=D3(J.dest,h); html+=navRow(NAV_ARW,'course','<b>'+W.deg(J.dest.bearing)+'</b><u>'+W.lyTxt(d)+' TO GO</u>'); }
-  else html+=navRow(NAV_ARW,'course','<u>— · AT REST</u>');
+  /* 10 Dec: POS, CORE, LOOK and COURSE are gone; the space weather is the readout now (the room draws its row) */
+  const html=window.RH_WX_ROW?window.RH_WX_ROW():'';
   /* 8 Dec: the live count moved to the name pill (every rhoom online, from comms) */
   if(J.mode!==navMode){ navMode=J.mode; PEERS.beat(); }
   const el=$('nav'); if(el._h!==html){ el._h=html; el.innerHTML=html; }

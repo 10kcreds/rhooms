@@ -63,7 +63,6 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
   paint-order:stroke;stroke:#04050A;stroke-width:3.4px;stroke-linejoin:round}
 /* the sound trace: white, never the reactive hue. The colour system is people;
    this is the room's own voice, so it stays out of that language. */
-#wave{display:block;pointer-events:none;width:136px;height:26px;margin-left:-2px}
 #fallback{position:fixed;inset:0;z-index:4;display:none;place-items:center;text-align:center;
   padding:28px;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--dim)}
 #fallback.on{display:grid}
@@ -253,7 +252,24 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 /* ---------- top pills ---------- */
 .pill{position:fixed;top:max(14px,env(safe-area-inset-top,0px));z-index:14;display:flex;
   align-items:center;gap:12px;border-radius:999px;padding:7px 14px;max-width:calc(100vw - 32px)}
-#idPill{left:max(16px,env(safe-area-inset-left,0px))}
+/* 10 Dec: the name pill and, beside it, its own round info button (to grow into a fuller info box later) */
+#idBar{position:fixed;z-index:14;top:max(14px,env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));
+  display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px)}
+#idPill{position:relative;top:auto;left:auto;min-width:0;max-width:none}
+.infb{display:grid;place-items:center;width:35px;height:35px;flex:none;border:0;border-radius:50%;padding:0;color:var(--fg2);cursor:pointer;
+  transition:color .2s}
+.infb:hover{color:var(--live)}
+.infb:focus-visible{outline:1px solid var(--live);outline-offset:2px}
+.infb svg{display:block}
+/* the wallet, after LIVE: connected, a green light and the address's ends; not yet, a dim ring and CONNECT */
+.wal{display:flex;align-items:center;gap:7px;flex:none;margin:0;padding:2px 0 2px 11px;border:0;border-left:1px solid var(--hair);
+  background:none;font:inherit;cursor:pointer;color:var(--dim)}
+.wal i{width:6px;height:6px;border-radius:50%;flex:none;border:1px solid rgba(91,240,154,.5);transition:background .4s,box-shadow .4s}
+.wal b{font-weight:400;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);white-space:nowrap;transition:color .2s}
+.wal:hover b{color:var(--fg)}
+.wal:focus-visible{outline:1px solid var(--live);outline-offset:3px;border-radius:4px}
+.wal.on i{background:#5BF09A;border-color:#5BF09A;box-shadow:0 0 8px #5BF09A,0 0 2px #5BF09A}
+.wal.on b{letter-spacing:.06em;font-size:10px;color:var(--fg2)}   /* an address keeps its case (see the all-caps rule's exceptions) */
 .brand{display:flex;align-items:center;gap:9px;flex:none}
 .rh{width:16px;height:18px;flex:none;border:1.5px solid var(--fg2);border-top:0;
   border-radius:1px 1px 5px 5px;position:relative;opacity:.9}
@@ -317,7 +333,7 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 #sndSlot{flex:1 1 0;min-height:0;display:flex;
   transition:flex-grow .45s var(--ease),margin-bottom .45s var(--ease)}
 #sndSlot .mod{flex:1;display:flex;flex-direction:column;min-height:0}
-#roomSlot{flex:none;max-height:324px;display:flex;
+#roomSlot{flex:none;max-height:348px;display:flex;
   transition:max-height .45s var(--ease),margin-bottom .45s var(--ease)}
 /* the slot cannot clip its own overflow — the neon ring bleeds past it — so the
    module is bound to the slot and its body scrolls if it ever outgrows it */
@@ -349,6 +365,10 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 .wxb .cg{justify-content:flex-start;margin-top:14px}
 .wxb .wx-at{margin:6px 0 0;font:300 7.5px/1.4 var(--mono);letter-spacing:.18em;color:var(--dim)}
 #nav .wx .nk,#nav .wx .nv{cursor:pointer}
+/* 10 Dec: in a restless or stormy market the arrow of the conditions row takes the market's colour (green up, red down) */
+#nav .wx u.up,#nav .wx u.down{font-size:10px;transition:color 2s}
+#nav .wx u.up{color:#5BF09A;text-shadow:0 0 9px rgba(91,240,154,.6)}
+#nav .wx u.down{color:#FF5A6E;text-shadow:0 0 9px rgba(255,90,110,.6)}
 #nav .wx:hover .nv b,#nav .wx .nv:hover b,#nav .wx .nk:hover + .nv b{color:#fff}
 #pomSlot.hid{margin-bottom:0}
 #roomSlot.hid{max-height:0;margin-bottom:0}
@@ -863,11 +883,11 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 /* ============================================================ the door: first visit only */
 @property --gh{syntax:'<number>';inherits:true;initial-value:200}
 @keyframes ghue{from{--gh:0}to{--gh:360}}
-.addr,.d-row .nm{text-transform:none!important}
+.addr,.d-row .nm,.wal.on b{text-transform:none!important}
 
-body.gated #idPill,body.gated .rail,body.gated .lowleft{opacity:0;transform:translateY(10px);pointer-events:none}
+body.gated #idBar,body.gated .rail,body.gated .lowleft{opacity:0;transform:translateY(10px);pointer-events:none}
 body.gated #marks{visibility:hidden}
-#idPill,.rail,.lowleft{transition:opacity 1.6s var(--ease),transform 1.6s var(--ease)}
+#idBar,.rail,.lowleft{transition:opacity 1.6s var(--ease),transform 1.6s var(--ease)}
 body.entering .rail{transition-delay:.35s} body.entering .lowleft{transition-delay:.6s}
 
 #door{position:fixed;inset:0;z-index:40;pointer-events:none;
@@ -1053,8 +1073,6 @@ body.gated .ab .d-mark .rh::after{--ga:hsl(var(--gh,200) 100% 64%);background:va
 .ab-list b{display:block;font:400 9.5px/1.3 var(--mono);letter-spacing:.22em;color:var(--live)}
 .ab-list span{display:block;margin-top:4px;font:300 9px/1.65 var(--mono);letter-spacing:.12em;color:var(--fg2)}
 .ab .d-back{margin-top:14px}
-.lnk.inf{margin-left:-4px}
-.lnk.inf svg{display:block}
 
 /* chat module */
 .ch{display:flex;align-items:center;gap:9px;padding:12px 12px 4px 15px}
@@ -1080,10 +1098,11 @@ body.gated .ab .d-mark .rh::after{--ga:hsl(var(--gh,200) 100% 64%);background:va
 @keyframes land{from{background:color-mix(in srgb,var(--c) 26%,transparent)}to{background:transparent}}
 .msg.land{animation:land 820ms ease-out}
 
-.composer{display:flex;gap:8px;padding:11px 13px;border-top:1px solid var(--hair)}
-#say{flex:1;min-width:0;font:inherit;font-size:13.5px;background:rgba(255,255,255,.05);color:var(--fg);
-  border:1px solid var(--hair);border-radius:999px;padding:9px 14px;outline:none;transition:border-color .3s}
-#say::placeholder{color:var(--dim)}
+.composer{display:flex;gap:8px;padding:9px 13px;border-top:1px solid var(--hair)}
+#say{flex:1;min-width:0;font:inherit;font-size:12.5px;background:rgba(255,255,255,.05);color:var(--fg);
+  border:1px solid var(--hair);border-radius:999px;padding:6px 14px;outline:none;transition:border-color .3s}
+/* the prompt in the box is written like the button beside it (11 Dec) */
+#say::placeholder{color:var(--dim);font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase}
 #say:focus{border-color:var(--live)}
 @keyframes sayflash{
   from{border-color:var(--live);box-shadow:0 0 0 3px color-mix(in srgb,var(--live) 22%,transparent)}
@@ -1145,6 +1164,31 @@ body.asleep *{animation-play-state:paused!important}
 .lowleft{position:fixed;z-index:12;left:max(16px,env(safe-area-inset-left,0px));
   bottom:max(16px,env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;
   align-items:flex-start;gap:9px;max-width:min(340px,50vw)}
+/* the market's lines (10 Dec): typed in like the journey's terminal, newest at the bottom over the readout. Every line the
+   same height; the five newest at full, the 6th, 7th and 8th fading away as they rise, the 9th gone */
+#mkt{display:flex;flex-direction:column;align-items:flex-start;pointer-events:none;font-family:var(--mono);font-size:8.5px;
+  letter-spacing:.14em;line-height:15px;text-transform:uppercase;font-variant-numeric:tabular-nums;margin-bottom:-3px}
+#mkt[hidden]{display:none}
+#mkt .mk{display:flex;align-items:center;gap:7px;height:15px;white-space:pre;color:var(--fg2);
+  text-shadow:0 1px 9px rgba(2,3,7,.9);animation:mkIn .26s var(--ease);transition:opacity .7s ease}
+#mkt .mk .d{width:5px;height:5px;border-radius:50%;flex:none;background:var(--c);box-shadow:0 0 8px var(--c),0 0 2px var(--c)}
+#mkt .mk i{font-style:normal;color:var(--c);text-shadow:0 0 9px color-mix(in srgb,var(--c) 60%,transparent)}
+#mkt .mk b{font-weight:400;font-size:10px;letter-spacing:.06em;color:var(--fg);text-shadow:0 0 8px rgba(233,239,247,.35),0 1px 9px rgba(2,3,7,.9)}
+#mkt .mk u{text-decoration:none;font-size:8px;color:var(--dim);letter-spacing:.16em}
+#mkt .mk em{font-style:normal;font-size:7px;line-height:1;letter-spacing:.24em;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:999px;padding:2px 5px 1px}
+#mkt .mk em:empty{display:none}
+#mkt .mk u.ago,#mkt .mk u.oi{color:var(--dim);opacity:.75;letter-spacing:.12em}
+#mkt .mk.buy{--c:#5BF09A} #mkt .mk.sell{--c:#FF5A6E}
+#mkt .mk.casc b{color:var(--c);text-shadow:0 0 12px color-mix(in srgb,var(--c) 75%,transparent)}
+#mkt .mk.casc.hit .d{animation:mkHit .35s ease-out}
+#mkt .tcur{margin-left:-6px;background:var(--c,var(--live));box-shadow:0 0 6px var(--c,var(--live))}
+#mkt.typing .tcur{animation:none}
+/* the waiting line under the newest: only the cursor, blinking where the next line will be typed */
+#mkt .mk.wait{animation:none}
+#mkt .mk.wait .tcur{margin-left:0}
+@keyframes mkIn{from{height:0;opacity:0}}
+@keyframes mkHit{from{transform:scale(2.2)}to{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){ #mkt .mk{animation:none} #mkt .mk.casc.hit .d{animation:none} }
 #stats{font-family:var(--mono);font-size:8.5px;line-height:1.3;font-weight:300;letter-spacing:.12em;text-transform:uppercase;
   color:var(--dim);padding-left:4px;font-variant-numeric:tabular-nums}
 #stats b{color:var(--fg2);font-weight:400}
@@ -1164,6 +1208,7 @@ body.asleep *{animation-play-state:paused!important}
 
 @media (max-width:880px){
   .wordmark,.slug span{display:none}
+  .wal{padding-left:9px}
   .d-mark .wordmark{display:inline}
   .lowleft{bottom:auto;top:calc(max(14px,env(safe-area-inset-top,0px)) + 48px)} 
   .rail{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));
@@ -1268,13 +1313,16 @@ body.asleep *{animation-play-state:paused!important}
 <script>/* the same credits at the foot of the door */
 (function(){ var c=document.getElementById('aboutCred'), d=document.getElementById('door'); if(!c||!d) return;
   var f=document.createElement('div'); f.className='cred'; f.id='doorCred'; f.innerHTML=c.innerHTML.replace('id="solg"','id="solg2"').replace('url(#solg)','url(#solg2)'); d.appendChild(f); })();</script>
+<div id="idBar">
 <div class="pill glass" id="idPill">
   <div class="brand"><span class="rh"></span><span class="wordmark">rhooms</span></div>
   <div class="slug"><input id="roomName" value="peach-static" maxlength="32" spellcheck="false" autocomplete="off"
     aria-label="Room name, edit to rename" title="Rename the room"><i class="lv" aria-hidden="true"></i><span id="live" title="Rhooms online right now">1 live</span>
-    <button class="lnk inf" id="aboutBtn" type="button" title="What is rhooms" aria-label="What is rhooms">
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4"/><circle cx="8" cy="4.9" r=".5" fill="currentColor" stroke="none"/></svg>
-    </button></div>
+    <button class="wal" id="walBtn" type="button"><i aria-hidden="true"></i><b>connect</b></button></div>
+</div>
+<button class="glass infb" id="aboutBtn" type="button" title="What is rhooms" aria-label="What is rhooms">
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4"/><circle cx="8" cy="4.9" r=".5" fill="currentColor" stroke="none"/></svg>
+</button>
 </div>
 
 <div class="rail">
@@ -1320,6 +1368,8 @@ body.asleep *{animation-play-state:paused!important}
         <div class="seg" id="rTone"></div>
         <p class="rlbl">colour</p>
         <div class="seg rhue" id="rHue"></div>
+        <p class="rlbl">market reactive</p>
+        <div class="seg" id="rMkt"></div>
       </div>
     </section>
   </div>
@@ -1333,7 +1383,7 @@ body.asleep *{animation-play-state:paused!important}
       </header>
       <div class="log" id="log"></div>
       <form class="composer" id="composer">
-        <input id="say" type="text" autocomplete="off" placeholder="Say something" maxlength="240" aria-label="Message">
+        <input id="say" type="text" autocomplete="off" placeholder="send message" maxlength="240" aria-label="Message">
         <button class="send" type="submit">send</button>
         <button class="send" id="wBtn" type="button" hidden>connect</button>
       </form>
@@ -1417,17 +1467,17 @@ body.asleep *{animation-play-state:paused!important}
 </div>
 <div class="lowleft">
   <div id="wxSlot" class="hid">
-    <section class="mod glass hid" id="wxMod" aria-hidden="true" aria-label="Space weather">
+    <section class="mod glass hid" id="wxMod" aria-hidden="true" aria-label="Conditions">
       <header class="ch">
-        <h2>space weather</h2><span id="wxLvl"></span>
+        <h2>conditions</h2><span id="wxLvl"></span>
         <div class="sp"></div>
-        <button class="fold" id="wxHide" aria-label="Hide space weather"></button>
+        <button class="fold" id="wxHide" aria-label="Hide conditions"></button>
       </header>
       <div class="wxb" id="wxBody"></div>
     </section>
   </div>
-  <canvas id="wave" aria-hidden="true"></canvas>
-  <section class="navp" aria-label="Where the rhoom is">
+  <div id="mkt" aria-hidden="true"></div>
+  <section class="navp" aria-label="Conditions">
     <div id="nav" aria-live="off"></div>
   </section>
 </div>
@@ -1604,7 +1654,7 @@ body.asleep *{animation-play-state:paused!important}
   </div>
 </div>
 
-<script>(function(){ var b=location.protocol==='file:'?'kit/':'/kit/', q=location.protocol==='file:'?'':'?v=30';
+<script>(function(){ var b=location.protocol==='file:'?'kit/':'/kit/', q=location.protocol==='file:'?'':'?v=33';
   document.write('<script src="'+b+'world3.js'+q+'"><\/script><script src="'+b+'worlds.js'+q+'"><\/script>'); })();</script>
 <script>/* three.js comes from our own server, so the room does not depend on a CDN being up; opened as a file, from the CDN */
 (function(){ var f=location.protocol==='file:', b=f?'https://cdn.jsdelivr.net/npm/three@0.160.1/':'/vendor/three-0.160.1/';
@@ -3064,127 +3114,7 @@ function heard(m){
   if(shown.chat) Snd.blip(NOTES[Math.round(m.hue/36)%NOTES.length]);
 }
 
-/* ============================================================ the sound trace
-   One line, the way a scope draws one: the real time-domain signal, crossing
-   the centre. Two things make it legible. The analyser reads a pre-emphasised
-   tap (sub rolled off, highs lifted 12dB) so the drone stops owning the needle
-   and a ping or a beep actually moves it; and the gain is adaptive, normalised to a
-   fast-rising, slow-falling reference so a quiet layer still fills the height.
-   Silence collapses every point onto the centre, which is the white line. */
-(()=>{
-  const cv=document.getElementById('wave'), cx=cv.getContext('2d');
-  if(!cx) return;
-  const P=136, pt=new Float32Array(P), raw=new Float32Array(P);   /* 1 per pixel */
-  const slow=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let buf=null, dpr=0, ref=0.08, flatAt='';
-
-  function draw(){
-    requestAnimationFrame(draw);
-    const w=cv.clientWidth, h=cv.clientHeight;
-    if(!w||!h) return;
-    const d=Math.min(2,window.devicePixelRatio||1);
-    if(d!==dpr||cv.width!==Math.round(w*d)){
-      dpr=d; cv.width=Math.round(w*d); cv.height=Math.round(h*d);
-    }
-    const TP=window.RH_TAP, useT=!!(TP&&TP.hot());
-    const n=useT?TP.frame:Snd.frame;
-    if(n&&(!buf||buf.length!==n)) buf=new Uint8Array(n);
-    const live=!!(buf&&(useT?TP.read(buf):Snd.read(buf)));
-    const span=n?Math.min(n>>1,1024):0;         /* ~21ms on screen at a time */
-
-    let fmax=0, t0=0;
-    if(live){
-      for(let j=0;j<n;j++){
-        const m=buf[j]>128?buf[j]-128:128-buf[j];
-        if(m>fmax) fmax=m;
-      }
-      /* Trigger on the first rising zero crossing. Without it the window is not
-         phase-locked to anything and the line tears about looking like noise;
-         this is the one job a scope's trigger does. */
-      const lim=n-span, g=Math.max(2,fmax*0.12);
-      for(let j=1;j<lim;j++){
-        if(buf[j-1]<128-g&&buf[j]>=128){ t0=j; break; }   /* a real edge, not hash */
-      }
-    }
-    /* Adaptive gain, and this is where the sensitivity comes from: normalise to
-       a reference that rises fast and falls very slowly, so a quiet layer still
-       fills the height instead of hugging the centre. Floored, or near-silence
-       would be amplified into a fit. */
-    const fm=fmax/128;
-    ref+=(fm-ref)*(fm>ref?0.3:0.012);
-    if(ref<0.014) ref=0.014;
-    let gain=0.92/ref;
-    if(gain<1) gain=1; else if(gain>90) gain=90;
-
-    const gate=live&&fm>0.0035;
-    const k=slow.matches?0.12:0.32;
-    const bucket=span/P;
-    for(let i=0;i<P;i++){
-      let y=0;
-      if(gate){
-        /* Average each bucket instead of point-sampling it. Taking one sample in
-           eight aliases everything above ~3kHz into jagged hash; the average is
-           a gentle lowpass (-3dB near 2.8kHz) that leaves every voice and every
-           ping untouched and only removes the hiss that was roughening the
-           line. */
-        const a=t0+Math.round(i*bucket);
-        const b=Math.min(n,a+Math.max(1,Math.round(bucket)));
-        let sum=0, cnt=0;
-        for(let j=a;j<b;j++){ sum+=buf[j]-128; cnt++; }
-        let v=sum/(cnt||1)/128*gain;
-        if(v>1) v=1; else if(v<-1) v=-1;
-        /* signed curve: opens up the small detail without flattening the loud */
-        y=v<0?-Math.pow(-v,0.7):Math.pow(v,0.7);
-      }
-      raw[i]=y;
-    }
-    /* one binomial pass along the line, then ease toward it in time */
-    for(let i=0;i<P;i++){
-      const a=raw[i>1?i-2:0], b=raw[i>0?i-1:0], c=raw[i],
-            e=raw[i<P-1?i+1:P-1], f=raw[i<P-2?i+2:P-1];
-      pt[i]+=((a+4*b+6*c+4*e+f)/16-pt[i])*k;
-    }
-
-    /* 29 Nov, for a cooler laptop: in silence the line settles flat and stays so. Drawn once flat, it is left be
-       (it was redrawn 60 times a second, shadow and all) until there is sound again or the box changes size */
-    { let mx=0; for(let i=0;i<P;i++){ const a=pt[i]<0?-pt[i]:pt[i]; if(a>mx) mx=a; }
-      const key=w+'x'+h+'@'+dpr;
-      if(mx<0.0004){ if(flatAt===key) return; flatAt=key; } else flatAt=''; }
-    cx.setTransform(dpr,0,0,dpr,0,0);
-    cx.clearRect(0,0,w,h);
-    const cy=h/2, amp=h/2-1.5;
-    cx.lineJoin=cx.lineCap='round';
-    /* a tight dark halo, or white line on white room disappears when zoomed in */
-    cx.shadowColor='rgba(2,3,7,.62)'; cx.shadowBlur=5;
-    cx.strokeStyle='rgba(255,255,255,.506)'; cx.lineWidth=1;
-    const X=i=>i/(P-1)*w, Y=i=>cy-pt[i]*amp;
-    cx.beginPath();
-    cx.moveTo(X(0),Y(0));
-    for(let i=1;i<P-1;i++){
-      cx.quadraticCurveTo(X(i),Y(i),(X(i)+X(i+1))/2,(Y(i)+Y(i+1))/2);
-    }
-    cx.lineTo(X(P-1),Y(P-1));
-    cx.stroke();
-
-    /* Both ends taper away. Done as a destination-out pass rather than a gradient
-       stroke, because a gradient stroke fades the line but not its shadow, which
-       would leave a dark halo hanging in the air where the white had gone. */
-    const FADE=0.17;
-    cx.shadowBlur=0;                     /* or the fill itself casts one */
-    cx.globalCompositeOperation='destination-out';
-    const g=cx.createLinearGradient(0,0,w,0);
-    g.addColorStop(0,'rgba(0,0,0,1)');
-    g.addColorStop(FADE*0.34,'rgba(0,0,0,.66)');
-    g.addColorStop(FADE,'rgba(0,0,0,0)');
-    g.addColorStop(1-FADE,'rgba(0,0,0,0)');
-    g.addColorStop(1-FADE*0.34,'rgba(0,0,0,.66)');
-    g.addColorStop(1,'rgba(0,0,0,1)');
-    cx.fillStyle=g;
-    cx.fillRect(0,0,w,h);
-    cx.globalCompositeOperation='source-over';
-  }
-  requestAnimationFrame(draw);
-})();
+/* 10 Dec 2026: the sound trace (the waveform, bottom left) was removed; the market lines took its place. Its code is kept in backups/waveform.removed-10dec.js */
 /* ============================================================ the floating modules
    Three of them, each folding to its own labelled orb, independently. */
 /* the log is not a rail module any more: its orb opens the voyage, full size */
@@ -3366,7 +3296,13 @@ const NAME_KEY='rhooms-name';
   }
   roomName=v;
 }
-function fitName(){ nameEl.style.width=Math.max(3,Math.min(24,nameEl.value.length+1))+'ch'; }
+/* the box hugs the name: measured in the real font (Kanit runs narrower than ch units) */
+const nameCtx=document.createElement('canvas').getContext('2d');
+function fitName(){ const cs=getComputedStyle(nameEl), t=nameEl.value||' ';
+  nameCtx.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
+  const ls=parseFloat(cs.letterSpacing)||0, w=nameCtx.measureText(t).width+ls*t.length+3;
+  nameEl.style.width=Math.ceil(w)+'px'; }
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fitName);
 function showName(){ nameEl.value=roomName; fitName(); document.title=roomName+' · rhooms'; }
 function commitName(){
   const v=nameEl.value.replace(/\s+/g,' ').trim().slice(0,32);
@@ -3452,6 +3388,7 @@ const Wallet=(()=>{
   }
   function keep(o){
     st=o; try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){}
+    try{ dispatchEvent(new Event('rh-wallet')); }catch(e){}
     setTimeout(()=>{ try{ window.RH_SYNC&&window.RH_SYNC.start(); }catch(e){} },0);
     if(NET&&NET.ws) try{ NET.ws.close(); }catch(e){}   /* comms reconnect, this time with the (new) pass */
   }
@@ -3626,12 +3563,28 @@ const wBtn=document.getElementById('wBtn');
 function talkUI(){
   const can=!NET||NET.talk;
   sayEl.disabled=!can; document.querySelector('.send').hidden=!can; wBtn.hidden=can;
-  if(can){ sayEl.placeholder='Say something'; return; }
+  if(can){ sayEl.placeholder='send message'; return; }
   const w=Wallet.state;
   if(w&&!Wallet.holds){ sayEl.placeholder='mint a rhoom to talk'; wBtn.textContent='mint · soon'; wBtn.disabled=true;
     Wallet.mintInfo().then(i=>{ if(i.open&&!Wallet.holds&&wBtn.textContent==='mint · soon'){ wBtn.textContent='mint · $1'; wBtn.disabled=false; } }); }
   else{ sayEl.placeholder='connect a wallet to talk'; wBtn.textContent='connect'; wBtn.disabled=false; }
 }
+/* the wallet in the name pill (10 Dec): its address's ends once connected (a click copies the whole address), CONNECT till then */
+const walBtn=document.getElementById('walBtn');
+function paintWal(){
+  const s=Wallet.state, b=walBtn.querySelector('b');
+  walBtn.classList.toggle('on',!!s); b.textContent=s?Wallet.short(s.wallet):'connect';
+  walBtn.title=s?(s.via?s.via+' · ':'')+s.wallet+' · click to copy':'connect a wallet: phantom, solflare or backpack';
+  walBtn.setAttribute('aria-label',s?'Wallet '+Wallet.short(s.wallet)+', copy the address':'Connect a wallet');
+}
+paintWal(); addEventListener('rh-wallet',paintWal);
+walBtn.addEventListener('click',()=>{
+  const s=Wallet.state;
+  if(!s){ wBtn.click(); return; }
+  const b=walBtn.querySelector('b');
+  (navigator.clipboard?navigator.clipboard.writeText(s.wallet):Promise.reject()).then(()=>{
+    b.textContent='copied'; setTimeout(paintWal,1200); },()=>{});
+});
 wBtn.addEventListener('click',async()=>{
   if(Wallet.state&&!Wallet.holds){ Mint.open({done:m=>bubble({sys:m.rhoom.name+' is yours. welcome to comms',at:stamp()})}); return; }
   wBtn.disabled=true; wBtn.textContent='…';
@@ -3968,6 +3921,27 @@ function saveMix(){
   clearTimeout(mixT);
   mixT=setTimeout(()=>{ try{ localStorage.setItem('rhooms-mix',JSON.stringify(readMix())); }catch(e){} },300);
 }
+/* the market feed (10 Dec 2026): once a minute the server sends the big trades it found on CoinGecko (each with
+   when it really happened) and, now and then, a cascade. They are played in the order they happened, spaced as
+   they happened (squeezed into the minute if they spread wider), at most ten a minute, the biggest kept.
+   11 Dec: with the tab hidden (working in another tab, most likely on a journey) they still play, by ear only */
+const Market=(()=>{
+  const P=()=>window.RH_VOY&&window.RH_VOY.Pings;
+  /* on screen: light and sound. Hidden: sound only (and the lines), each decided as it plays */
+  const play=(q,t)=>{ if(document.hidden&&q.ear) q.ear(t); else q.trade(t); };
+  function take(m){
+    const p=P(); if(!p) return;
+    let T=Array.isArray(m.trades)?m.trades.filter(t=>t&&t.sym&&t.side&&t.usd>0&&t.at):[];
+    if(T.length>10){ const keep=new Set(T.slice().sort((a,b)=>b.usd-a.usd).slice(0,10)); T=T.filter(t=>keep.has(t)); }
+    if(T.length){
+      const a=T[0].at, span=Math.max(1,T[T.length-1].at-a), k=span>55000?55000/span:1;
+      T.forEach(t=>setTimeout(()=>{ const q=P(); if(q) play(q,{sym:t.sym,side:t.side,usd:t.usd,at:t.at}); },(t.at-a)*k+300));
+    }
+    if(m.cascade&&m.cascade.side){ const dir=m.cascade.side==='sell'?'liq':'squeeze', o={info:{sym:m.cascade.sym,oi:m.cascade.oi}};
+      if(document.hidden&&p.earCascade) p.earCascade(dir,o); else p.cascade(dir,o); }
+  }
+  return {take};
+})();
 function netIn(m){
   if(m.t==='welcome'){
     NET.me=m.you; NET.talk=!!m.talk;
@@ -3988,6 +3962,11 @@ function netIn(m){
   } else if(m.t==='mute'){
     NET.talk=false; talkUI();
     bubble({sys:'only minted rhooms can talk',at:stamp()});
+  } else if(m.t==='titan'){
+    /* a rhoom was the first to reach a titan: everyone hears it */
+    bubble({sys:(m.num?'rhoom #'+m.num:(m.name||'a rhoom'))+' found a titan'+(m.title?' · '+m.title:''),at:stamp()});
+  } else if(m.t==='mkt'){
+    Market.take(m);
   } else if(m.t==='replaced'){
     NET.stop=true; setCount('open in another tab');
     bubble({sys:'your rhoom is open in another tab',at:stamp()});
@@ -4710,7 +4689,8 @@ const Journey=(()=>{
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) document.title=baseTitle; else save(); });
   addEventListener('pagehide',()=>save());
   function askNotify(){ try{ if('Notification' in window&&Notification.permission==='default') Notification.requestPermission(); }catch(e){} }
-  function tell(msg){ Type.say('> '+msg); bubble({sys:msg,at:stamp()}); }
+  /* journey news goes to the terminal only (11 Dec): the chat is for people, and for titan finds (sent by the server) */
+  function tell(msg){ Type.say('> '+msg); }
 
   /* you set off when you choose to: a signal has to be picked */
   function setOff(){
@@ -4903,9 +4883,6 @@ const Journey=(()=>{
       const C=window.AudioContext||window.webkitAudioContext; if(!C) return false;
       ac=new C();
       const out=ac.createGain(); out.gain.value=0.8; out.connect(ac.destination);
-      /* the waveform top right listens here too, whenever a signal or a find is playing */
-      const tap=ac.createAnalyser(); tap.fftSize=2048; out.connect(tap);
-      window.RH_TAP={frame:2048,read(b){ tap.getByteTimeDomainData(b); return true; },hot:()=>!!voice||performance.now()<hotTill};
       const lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=7000; lp.connect(out);
       const n=Math.floor(ac.sampleRate*2.2), ib=ac.createBuffer(2,n,ac.sampleRate);
       for(let c=0;c<2;c++){ const d=ib.getChannelData(c);
@@ -5782,7 +5759,9 @@ const Journey=(()=>{
       /* the outbound direction points right: the voyage reads left to right, away from where it began */
       yaw0=-S.out;
       setHere();
-      nodes=[{x:0,y:0,l:0,ps:0,origin:true}].concat(V.trail,[hereNode]);
+      /* the voyage begins where this rhoom began (11 Dec: was 0,0, the galaxy's centre, which drew the first leg hundreds of LY long) */
+      const H0=S.home||{x:0,y:0};
+      nodes=[{x:H0.x,y:H0.y,l:0,ps:0,origin:true}].concat(V.trail,[hereNode]);
       const c=Math.cos(yaw0), s=Math.sin(yaw0);
       B={ax:1e9,bx:-1e9,ay:1e9,by:-1e9};
       nodes.forEach(n=>{ n.r=[n.x*c-n.y*s, n.x*s+n.y*c]; B.ax=Math.min(B.ax,n.r[0]); B.bx=Math.max(B.bx,n.r[0]); B.ay=Math.min(B.ay,n.r[1]); B.by=Math.max(B.by,n.r[1]); });
@@ -6386,7 +6365,7 @@ const Journey=(()=>{
   function titan(d){
     if(!canClaim()) return;
     mine();
-    const b={id:me.id,key:me.key,pass:Wallet.pass,place:d.id,name:roomName,hex:ME.col};
+    const b={id:me.id,key:me.key,pass:Wallet.pass,place:d.id,name:roomName,hex:ME.col,title:d.name};
     fetch('/titans',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),keepalive:true})
       .then(r=>r.ok?r.json():null).then(r=>{
         if(!r||r.place!==d.id) return;
@@ -6721,7 +6700,7 @@ if(THREE){
   }catch(e){ window.RH_FX=null; }
   window.THREE_NS=THREE;
   const kitBase=location.protocol==='file:'?'kit/':'/kit/';
-  const loadKit=src=>new Promise(res=>{ const s=document.createElement('script'); s.src=kitBase+src+(location.protocol==='file:'?'':'?v=30');
+  const loadKit=src=>new Promise(res=>{ const s=document.createElement('script'); s.src=kitBase+src+(location.protocol==='file:'?'':'?v=33');
     s.onload=()=>res(true); s.onerror=()=>res(false); document.head.appendChild(s); });
   await Promise.all([loadKit('ships.js'),loadKit('planets.js'),loadKit('voyage.js')]);
   loadKit('grow.js');   /* how grown the rhoom is: picked in the room module (kit/grow.js) */
@@ -6972,12 +6951,17 @@ function boot(THREE){
     }
     if(ON){ pull(); setInterval(pull,5*60*1000); }
     const word=e=>e<0.34?'calm':e<0.67?'restless':'storm', arrow=m=>m>0.2?'↑':m<-0.2?'↓':'→';
+    /* a surge: a liquidation cascade (market pings, kit/voyage.js) throws the sky into a storm at once, holds it, then lets it go */
+    window.RH_WX_SURGE=(m,e,secs)=>{ if(ON) st.surge={m,e,at:performance.now()/1000,dur:secs||120}; };
     function tick(dt,t){
       if(!ON) return;
       const J=window.RH_J, trip=st.trip||!!(J&&J.mode==='trip');
       /* the market moves the sky slowly; a journey sets it to rest within a few seconds */
-      const k=1-Math.exp(-dt/(st.fast?8:75));
-      st.cur.m+=(st.want.m-st.cur.m)*k; st.cur.e+=(st.want.e-st.cur.e)*k;
+      const S=st.surge, sa=S?performance.now()/1000-S.at:0, sk=S?Math.min(1,sa/1.5)*(1-Math.max(0,Math.min(1,(sa-S.dur+30)/30))):0;
+      if(S&&sa>S.dur) st.surge=null;
+      const k=1-Math.exp(-dt/(sk>0.01?2.5:st.fast?8:75));
+      const wm=st.want.m+(S?(S.m-st.want.m)*sk:0), we=st.want.e+(S?(S.e-st.want.e)*sk:0);
+      st.cur.m+=(wm-st.cur.m)*k; st.cur.e+=(we-st.cur.e)*k;
       st.act+=((trip?0:1)-st.act)*(1-Math.exp(-dt/8));
       const E=st.cur.e*st.act, M=st.cur.m*st.act;
       SKYWX.e=E; SKYWX.m=M; starU.uWx.value=E;
@@ -7005,16 +6989,19 @@ function boot(THREE){
     /* the line in the bearings (kit/voyage.js draws the rows) */
     window.RH_WX_ROW=ON?()=>{
       const J=window.RH_J, trip=st.trip||!!(J&&J.mode==='trip');
-      const have=st.manual||st.data, v=trip?'<u>— · PAUSED</u>':have?'<b>'+word(st.want.e).toUpperCase()+'</b><u>'+arrow(st.want.m)+'</u>':'<u>— · LISTENING</u>';
-      const tip=' title="space weather: the crypto market, read as sky. open the report"';
+      const have=st.manual||st.data, lv=word(st.want.e), dir=st.want.m>0.2?'up':st.want.m<-0.2?'down':'';
+      /* restless or storm with a direction: the arrow takes the colour (green up, red down) */
+      const tone=!trip&&have&&lv!=='calm'&&dir?dir+' '+lv:'';
+      const v=trip?'<u>— · PAUSED</u>':have?'<b>'+lv.toUpperCase()+'</b><u'+(tone?' class="'+dir+'"':'')+'>'+arrow(st.want.m)+'</u>':'<u>— · LISTENING</u>';
+      const tip=' title="live conditions: the crypto market, read as sky. open the report"';
       const ICON='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.9 7.6h4.6a1.75 1.75 0 0 0 .15-3.5A2.35 2.35 0 0 0 3.2 4.3 1.65 1.65 0 0 0 2.9 7.6z"/></svg>';
-      return '<div class="nr wx"><span class="nk"'+tip+'>'+ICON+'weather</span><span class="nv"'+tip+'>'+v+'</span></div>';
+      return '<div class="nr wx"><span class="nk"'+tip+'>'+ICON+'live conditions</span><span class="nv"'+tip+'>'+v+'</span></div>';
     }:null;
     /* ---- the lab's own panel (weather-lab.html only): fake any weather, or watch the real one ---- */
     const lab=(()=>{
       if(!LAB) return {show(){}};
       const el=document.createElement('div'); el.id='wxLab';
-      el.innerHTML='<b>space weather · lab</b>'+
+      el.innerHTML='<b>conditions · lab</b>'+
         '<div class="wl-r"><button data-m="live" class="on">live</button><button data-m="man">manual</button><button data-f>fast ease</button><button data-t>journey</button></div>'+
         '<label>mood <span id="wlM">0</span><input id="wlMood" type="range" min="-1" max="1" step="0.01" value="0"></label>'+
         '<label>energy <span id="wlE">0</span><input id="wlEn" type="range" min="0" max="1" step="0.01" value="0"></label>'+
@@ -7258,6 +7245,11 @@ function boot(THREE){
         i=>{ CFG.step=i; applyCfg('all'); paint(); });
     seg('rTone',TONES.map(v=>v.k),()=>CFG.tone,
         i=>{ CFG.tone=i; applyCfg('tone'); paint(); });
+    /* market reactive (10 Dec): the pings and cascades come from the market (kit/voyage.js reads RH_MKT_ON).
+       On unless turned off here; off, only the random pings stay (they always run). The slow weather in the sky is not touched */
+    try{ window.RH_MKT_ON=localStorage.getItem('rhooms-mkt')!=='0'; }catch(e){ window.RH_MKT_ON=true; }
+    seg('rMkt',['on','off'],()=>window.RH_MKT_ON?0:1,
+        i=>{ window.RH_MKT_ON=i===0; try{ localStorage.setItem('rhooms-mkt',i===0?'1':'0'); }catch(e){} paint(); });
 
     function paint(){ paints.forEach(f=>f()); }
     paint();
@@ -7867,11 +7859,14 @@ function boot(THREE){
 
   /* --- the reactive colour --- */
   const restC=new THREE.Color(REST), hue=new THREE.Color(REST),
-        floorC=new THREE.Color(REST), typeC=new THREE.Color(REST);
-  let amp=0, since=9, typing=0, quiet=0;
+        floorC=new THREE.Color(REST), typeC=new THREE.Color(REST), flashC=new THREE.Color(REST);
+  let amp=0, since=9, typing=0, quiet=0, flashT=0;
   const env=(s,a,tau)=> s<0?0:a*(s<0.055?(s/0.055)*(2-s/0.055):Math.exp(-Math.pow((s-0.055)/tau,1.7)));
   onSpeak=(hexCol,strength,hold)=>{
     if(hold!==false) floorC.set(hexCol);
+    /* 10 Dec: a flash that is not kept (a ping landing) holds its own colour for a moment before the room eases back,
+       so a market buy lights the room properly green and a sell red, not mixed straight into the room's colour */
+    else { flashC.set(hexCol); flashT=0.85; }
     hue.set(hexCol);
     amp=Math.min(1.25,env(since,amp,0.78)*0.4+strength);
     since=0; typing=0; quiet=0;
@@ -8181,6 +8176,7 @@ function boot(THREE){
     quiet+=dt;
     const sleep=Math.max(Math.min(1,Math.max(0,(quiet-45)/60)),window.RH_TRAVEL.night);
     mix.copy(floorC);
+    if(flashT>0){ flashT-=dt; mix.copy(flashC); }
     if(typing>0.01) mix.lerp(typeC,typing*0.5);
     if(sleep>0) mix.lerp(restC,sleep*0.8);
     hue.lerp(mix,reduce.matches?0.02:0.06);
@@ -8294,5 +8290,58 @@ function boot(THREE){
   }
   requestAnimationFrame(tick);
 }
+</script>
+<script>
+/* ---------- the market's lines (10 Dec 2026) ----------
+   kit/voyage.js tells the room each time a market ping lands (and when a cascade starts, hits, breaks). Each is typed
+   into a line over the readout, the way the journey's terminal types: a key at a time, the cursor at its end. Newest at
+   the bottom; five at full, then three fading, then gone. A cascade is one line that counts its hits. */
+(function(){
+  const box=document.getElementById('mkt'); if(!box) return;
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches, FULL=5, FADE=[0.55,0.28,0.1];
+  const cur=document.createElement('span'); cur.className='tcur';
+  /* the waiting line: always last, the cursor blinking in it until the market says something */
+  const wait=document.createElement('div'); wait.className='mk wait'; wait.appendChild(cur); box.appendChild(wait);
+  /* shown while market reactive is on (the room module's switch) */
+  const shown=()=>{ box.hidden=window.RH_MKT_ON===false; }; shown(); setInterval(shown,1000);
+  const usd=v=>v>=1e6?'$'+(v/1e6).toFixed(v>=1e7?0:1)+'M':'$'+Math.round(v/1e3)+'K';
+  /* the strength of every line by its place from the newest */
+  function settle(){ const rows=[...box.children].filter(r=>r!==wait).reverse();
+    rows.forEach((r,i)=>{ if(i>=FULL+FADE.length) r.remove(); else r.style.opacity=i<FULL?1:FADE[i-FULL]; }); }
+  /* type the line's parts in turn, one key every 26ms, the cursor riding the end; done, it drops to the waiting line */
+  let q=[], busy=false;
+  function type(parts){
+    if(still||document.hidden){ parts.forEach(([el,t])=>el.textContent=t); return; }
+    q.push(...parts.map(p=>p.concat(0))); if(!busy) step(); }
+  function step(){
+    busy=q.length>0; box.classList.toggle('typing',busy);
+    if(!busy){ wait.appendChild(cur); return; }
+    if(document.hidden){ q.forEach(([el,t])=>el.textContent=t); q.length=0; busy=false; box.classList.remove('typing'); wait.appendChild(cur); return; }
+    const p=q[0], [el,t]=p; p[2]++; el.textContent=t.slice(0,p[2]); el.after(cur);
+    if(p[2]>=t.length) q.shift(); setTimeout(step,26); }
+  function line(side,cls){ const row=document.createElement('div'); row.className='mk '+side+(cls?' '+cls:'');
+    row.innerHTML='<span class="d"></span>'; box.insertBefore(row,wait); settle(); return row; }
+  const span=(row,tag)=>{ const e=document.createElement(tag); row.appendChild(e); return e; };
+  const ago=at=>{ const s=Math.max(1,Math.round((Date.now()-at)/1000)); return s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':Math.floor(s/3600)+'h ago'; };
+  setInterval(()=>{ if(busy) return; box.querySelectorAll('.mk .ago').forEach(e=>{ const t=ago(e.parentNode._at); if(e.textContent!==t) e.textContent=t; }); },1000);
+  let casc=null;
+  addEventListener('rh-market',e=>{ const d=e.detail||{};
+    if(d.kind==='trade'){
+      const row=line(d.side), parts=[[span(row,'i'),d.side==='buy'?'buy ▲':'sell ▼'],[span(row,'b'),usd(d.usd)],[span(row,'u'),d.sym]];
+      if(d.tier>0) parts.push([span(row,'em'),d.tier>1?'whale':'big']);
+      /* how long ago it really happened (the feed runs a minute or two behind the chain): kept true as the line ages */
+      const ag=span(row,'u'); ag.className='ago'; row._at=d.at||Date.now(); parts.push([ag,ago(row._at)]);
+      type(parts);
+    } else if(d.kind==='cascade'){
+      const row=line(d.side,'casc'), c=document.createElement('i'), I=d.info||{};
+      const parts=[[span(row,'b'),d.side==='sell'?'cascade ▼':'squeeze ▲'],[span(row,'u'),(I.sym?I.sym+' ':'')+(d.side==='sell'?'longs liquidated':'shorts liquidated')]];
+      /* a real one says how far open interest fell in the hour */
+      if(isFinite(I.oi)){ const o=span(row,'u'); o.className='oi'; parts.push([o,'oi '+(I.oi<0?'−':'+')+Math.abs(I.oi).toFixed(1)+'% 1h']); }
+      type(parts); row.appendChild(c); casc={row,c,n:0};
+    } else if(d.kind==='hit'&&casc){
+      casc.n++; casc.c.textContent='×'+casc.n; casc.row.classList.remove('hit'); void casc.row.offsetWidth; casc.row.classList.add('hit');
+    } else if(d.kind==='crash'&&casc){ casc=null; }
+  });
+})();
 </script>
 </html>

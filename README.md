@@ -29,8 +29,9 @@ Rhooms runs in your browser with nothing to install: deliberately light and mini
   leaderboard and, for minted rhooms, your saved progress.
 - **Solana.** Wallet sign-in and minting run on Solana: fast, reliable and cheap. Signing in is free, and a rhoom
   costs $1 to mint.
-- **CoinGecko.** CoinGecko's API prices the mint, so you can pay with whichever Solana token you hold. It also powers
-  the space weather: the galaxy's colours and auroras follow live crypto price movements.
+- **CoinGecko.** CoinGecko's API prices the mint, so you can pay with whichever Solana token you hold. It also makes
+  the room market reactive: the galaxy's colours and auroras follow live crypto prices, and big BTC, ETH and SOL
+  trades fly into your rhoom as green and red pings of light and sound.
 
 ## How it works
 
@@ -43,9 +44,12 @@ Rhooms runs in your browser with nothing to install: deliberately light and mini
 - **The log** keeps every past trip, charted as one voyage. **The Far Reaches** is the leaderboard of every minted
   rhoom and how far its journeys have taken it.
 - **The galaxy is vast**, with a wide variety of planets and rare titans waiting to be discovered. The first rhoom
-  to reach a titan is named on it for good.
+  to reach a titan is named on it for good, and the comms tell every rhoom online.
 - **Set your working ambience** with the sound module. The sky sets its own: space weather follows the crypto
-  market, so if a bright aurora rolls in, open the weather report to see what the market is doing.
+  market, so if a bright aurora rolls in, click LIVE CONDITIONS in the corner to see what the market is doing.
+- **Feel the market without watching it.** Big trades land in your rhoom as pings: green for a buy, red for a sell,
+  each typed into a short list in the corner with its size and how long ago it happened. When leveraged traders are
+  wiped out, a cascade sweeps through the room. Market pings can be turned off in the room module.
 
 ## What was built from 1 Dec (for the hackathon)
 
@@ -62,21 +66,26 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
 - **Wallet sign-in** (from 3 Dec): sign a message with Phantom, Solflare or Backpack; free, moves nothing.
   `server/src/wallet.js`
 - **Global comms** (8 Dec): one live chat for every rhoom online; anyone can read, only minted rhooms can talk.
-  `server/src/index.js` (Comms)
+  Journeys stay out of it: the only news it carries is a rhoom finding a titan first. `server/src/index.js` (Comms)
 - **The mint** (9 Dec): 10,000 rhooms at $1 on a Metaplex Core Candy Machine, paid in USDC or SOL, straight to the
   treasury, 0% royalties. `chain/`, `server/src/mint.js`
 - **Pay with any token** (9 Dec): pay the $1 in any Solana token: priced and checked with CoinGecko, swapped to
   exactly 1 USDC through Jupiter, then minted. `server/src/pay.js`
 - **Rhoom save**: a minted rhoom's progress (log, room, sound) is kept under its number on the server, so it
   opens with everything on any device once the wallet is connected. `server/src/index.js` (Reaches, `/save/`)
-- **Space weather**: the sky reads the crypto market live from CoinGecko, as ambience and as a quiet market report
-  (see below). `server/src/weather.js`, `server/src/index.js` (Reaches, `wx`), `rhooms-room.html` (`Wx`, `WxPanel`)
+- **Space weather**: the sky reads the crypto market live from CoinGecko, as ambience and as a quiet
+  market report (see below). `server/src/weather.js`, `server/src/index.js` (Reaches, `wx`), `rhooms-room.html`
+  (`Wx`, `WxPanel`)
+- **Market pings and cascades** (10 Dec): big BTC, ETH and SOL trades and liquidation cascades, read every minute
+  and played in every open rhoom (see below). `server/src/market.js`, `server/src/index.js` (Comms, `market`),
+  `kit/voyage.js` (`Pings.trade`, `Pings.cascade`, and `Pings.ear` for sound only in a hidden tab),
+  `rhooms-room.html` (`Market`, `#mkt`)
 - **Coming next, not in this submission:** your Solana NFT collections shown inside your rhoom.
 
 ## How Coingecko API is used
 
-CoinGecko does two jobs in rhooms. It decides how a rhoom can be paid for, and it sets the weather of the galaxy
-around you while you work.
+CoinGecko does three jobs in rhooms. It decides how a rhoom can be paid for, it sets the space weather of the galaxy
+around you while you work, and it sends the market's big moments into your rhoom as light and sound.
 
 ### 1. Paying for a rhoom with any token
 
@@ -96,7 +105,8 @@ around you while you work.
 
 Rhooms is built for people who work in web3, and they keep one eye on the market all day. That usually means a
 chart open in another tab, which breaks the focus rhooms is there to protect. Space weather lets the sky do it
-instead: the galaxy around your rhoom follows the crypto market, read live from CoinGecko.
+instead: the galaxy around your rhoom follows the crypto market, read live from CoinGecko. In the app it is labelled
+LIVE CONDITIONS.
 
 It works on two levels:
 
@@ -104,7 +114,8 @@ It works on two levels:
   the whole sky: green, blue and violet as the market rises; red as it falls, with the galaxy darkening toward
   black. Stars flicker more and shooting stars come more often. Every change eases in over a minute or so, never
   snapping, and the weather rests while you're on a journey, so it only shows at idle and on breaks.
-- **As a market reading.** The first line of the bearings readout says, for example, `WEATHER STORM ↓`. Clicking it
+- **As a market reading.** The readout in the bottom-left corner says, for example, `LIVE CONDITIONS STORM ↓`, with
+  the arrow green when the market is rising and red when it is falling. Clicking it
   opens a short report: the state in plain words ("markets are volatile right now, and falling…"), the hour, four
   hours and day for the market as a whole, BTC, ETH and SOL with price and 1h / 24h change, and the total crypto
   market cap and its day. All of it carries "market price data powered by CoinGecko".
@@ -169,6 +180,87 @@ about 35,000 a month, no matter how many rhooms are open. Tested: 51 requests at
 All data shown is attributed: "data by CoinGecko" in the credits, and "market price data powered by CoinGecko" on
 the weather report.
 
+### 3. Market pings: big trades and cascades
+
+The space weather moves slowly, over minutes and hours. The market's sharp moments come into the room as they happen.
+A big buy of BTC, ETH or SOL flies into your rhoom as a strong green light, its note gliding up; a big sell comes in
+red, its note gliding down. Each one is typed into a short list above the LIVE CONDITIONS readout: `BUY ▲ $250K BTC 40S
+AGO`. The list keeps five lines at full strength, fades the next three and lets the rest go. The bigger the trade,
+the bigger the light and the deeper the sound. Pings come on journeys too, and the room's own random pings keep
+playing alongside in other colours, so the two are easy to tell apart.
+
+The sound matters as much as the light. While I work, I can hear when something big is happening in the market,
+as it happens. Trade and liquidation sounds let you feel the market in real time, without watching the candles: you
+just know when a lot is going on. Rhooms follows that idea, made calm enough to work to. Most of the time during a
+session I'm in another tab, so when the rhoom's tab is hidden the pings keep coming by ear alone: the same glides and
+cascades, no light, and the lines are waiting in the corner when I come back.
+
+When leveraged positions are wiped out across the market, a **cascade** sweeps through the room: a long run of
+pings, a rumble that builds, a crash of light, and the sky thrown into a storm for a couple of minutes. One line
+counts it: `CASCADE ▼ BTC LONGS LIQUIDATED OI −2.1% 1H ×22` (or `SQUEEZE ▲`, when it is shorts being wiped out as
+the price runs up).
+
+Some people find this distracting, so the room module has a **market reactive** switch (on by default). It turns off
+pings and cascades; the slow space weather in the sky stays.
+
+#### What it reads
+
+| Endpoint | Used for |
+|---|---|
+| `/onchain/networks/solana/pools/{pool}/trades` (the main SOL/USDC pool) | SOL trades of $20k and up |
+| `/onchain/networks/eth/tokens/{WETH}/trades` | ETH trades of $100k and up, in every Ethereum pool |
+| `/onchain/networks/eth/tokens/{WBTC}/trades` and `.../{cbBTC}/trades` | BTC trades of $100k and up |
+| `/derivatives/underlyings` | each coin's open interest, its change over the hour, and price: the cascades |
+
+All trade calls use `trade_volume_in_usd_greater_than`, so only big trades come back.
+
+#### How a trade becomes a ping
+
+`server/src/market.js`:
+
+1. **Which way.** CoinGecko's buy/sell label is about the pool's first token, which for ETH and BTC is often not the
+   coin. So the side is worked out from what moved: the coin coming out of the pool is a buy, the coin going in is a
+   sell.
+2. **Bots out.** Much of the biggest on-chain volume is bots, not people. A transaction that buys and sells the coin
+   in one go (a route through it, an arbitrage) is dropped, and so is a buy and a sell of the same size (within 3%)
+   less than 90 seconds apart (a sandwich, a round trip). For ETH this removes about 85% of trades over $250k, which
+   is why ETH starts at $100k: about 115 real ETH trades a day remain.
+3. **Only news.** A trade is sent once, and only if it happened in the last five minutes.
+4. **Size.** Each coin has three sizes, set so each coin pings at a similar rate:
+
+   | Coin | Ping | Big | Whale |
+   |---|---|---|---|
+   | SOL | $20k | $50k | $100k |
+   | ETH | $100k | $250k | $500k |
+   | BTC | $100k | $250k | $500k |
+
+5. **In real time, honestly.** Each rhoom plays the minute's trades in the order they happened, spaced as they
+   happened, and each line says how long ago the trade was. CoinGecko's on-chain trades arrive 20 to 80 seconds
+   after the block, so a trade usually lands under two minutes after it happened. At most ten play a minute (the
+   biggest are kept). In a hidden tab they play as sound only, as they happen.
+
+#### How a cascade is called
+
+Open interest is the total value of every leveraged futures position open on a coin. When prices move hard,
+positions are force-closed (liquidated) and open interest falls fast while the price keeps running. So a cascade is
+called when, for one coin:
+
+- open interest has fallen **1.5% or more in the last hour**, and
+- the price has moved **1% or more in the same hour**.
+
+Price down means longs liquidated (`CASCADE ▼`, red); price up means shorts (`SQUEEZE ▲`, green). That coin then
+rests for 3 hours. The hour's price move comes from the minute-by-minute prices the server keeps, or from the
+space weather reading until it has an hour of them. Every minute's open interest is logged for two weeks, with each
+cascade called, at [`/market`](https://rhooms.rhooms-server.workers.dev/market), so the line can be tuned on real data.
+
+#### One feed for everyone
+
+Rooms never call CoinGecko for this either. The Durable Object that runs the global comms, which every open rhoom
+is already connected to, reads the market once a minute and sends what it found to every rhoom over that
+connection. It only reads while at least one rhoom is open. That is 5 calls a minute, at most about 223,000 a
+month, plus the space weather's 35,000: under 260,000 of the plan's 500,000, however many rhooms are open. On
+CoinGecko's free Demo plan (10,000 a month), it would read once every 30 minutes from one source, without cascades.
+
 ## How Solana is used
 
 Solana is the key to your rhoom. I chose it because it's fast, reliable and cheap to use, which matters when a
@@ -222,38 +314,10 @@ with no keys at all. Each key in `.dev.vars` switches on more:
 |---|---|
 | `AUTH_SECRET` | wallet sign-in (any long random string, e.g. `openssl rand -hex 32`) |
 | `SOLANA_RPC` | minting, rhoom ownership checks, rhoom save (a Solana RPC with DAS, e.g. Helius) |
-| `COINGECKO_KEY` | space weather and paying with any token (a paid CoinGecko API key: the code uses `pro-api.coingecko.com`) |
+| `COINGECKO_KEY` | space weather, market pings and paying with any token (a paid CoinGecko API key: the code uses `pro-api.coingecko.com`) |
 
-`server/wrangler.jsonc` points at the live mainnet collection and Candy Machine (public addresses), so a local
-mint is a real $1 mint. To try minting with play money, make your own on devnet (below).
-
-### Your own collection on devnet (optional)
-
-The chain scripts create the collection and the Candy Machine. They read a keypair from
-`~/.config/solana/rhooms-devnet.json` (or `KEYPAIR=path`), never from inside the project. Fund it with devnet SOL
-from https://faucet.solana.com, then:
-
-```bash
-cd chain
-npm install
-npm run usdc         # a devnet stand-in for USDC, with 1,000 of it for you
-npm run collection   # the Metaplex Core collection
-npm run machine      # the Candy Machine: 10,000 at $1, USDC and SOL groups
-npm run mint         # one test mint, paid in USDC (node 04-mint.mjs sol to pay in SOL)
-npm run status       # where everything stands
-```
-
-Each script saves what it creates in `chain/devnet.json`. Copy those addresses into the `vars` in
-`server/wrangler.jsonc` and set `CLUSTER` to `devnet`. `NET=mainnet` runs the same scripts on mainnet.
-`npm run price` keeps the SOL price at $1 and `npm run open` opens the mint to everyone, one per wallet.
-
-### Deploy
-
-```bash
-cd server
-npx wrangler secret put AUTH_SECRET     # and SOLANA_RPC, COINGECKO_KEY
-npm run deploy
-```
+`server/wrangler.jsonc` points at the live mainnet collection and Candy Machine (public addresses), so a mint made
+from a local copy is a real $1 mint into the rhooms collection, paid to its treasury.
 
 ## Credits and data attribution
 
@@ -270,4 +334,9 @@ CoinGecko is credited wherever its data appears in the app:
 
 - **The credits** on the opening screen and in the "what is rhooms?" card: "data by CoinGecko", with its logo.
 - **Paying with any token**: "prices and checks · data by CoinGecko".
-- **The space weather report**: "market price data powered by CoinGecko".
+- **The space weather report** (LIVE CONDITIONS in the app): "market price data powered by CoinGecko".
+
+## Rights
+
+© 2026 defikid. All rights reserved. Shared for the hackathon review: you may clone and run it to review it, but it
+is not licensed for reuse.

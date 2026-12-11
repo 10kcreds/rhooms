@@ -9,6 +9,7 @@ import { auth, details, readPass, rhoomsOf, isWallet } from "./wallet.js";
 import { mint } from "./mint.js";
 import { pay } from "./pay.js";
 import { weather, fetchReading, WX_KEEP_MS } from "./weather.js";
+import { readMarket, EVERY_MS } from "./market.js";
 
 let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
 
@@ -20,6 +21,8 @@ export default {
     /* the old disposable rooms: any link to one, or to /new, now opens your own rhoom */
     if (url.pathname === "/new" || /^\/r\/[a-z0-9-]{3,40}\/?$/.test(url.pathname))
       return Response.redirect(url.origin + "/", 301);
+    /* what the market feed has been seeing: open interest by the minute and the cascades it called (for tuning) */
+    if (url.pathname === "/market") return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
     if (url.pathname === "/comms") {
       if (req.headers.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
       return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
@@ -94,6 +97,14 @@ export class Comms extends DurableObject {
   async load() { if (!this.log) this.log = (await this.ctx.storage.get("log")) || []; return this.log; }
 
   async fetch(req) {
+    const path = new URL(req.url).pathname;
+    if (path === "/market") return this.marketLog();
+    /* from Reaches only (the worker never sends /titan here): a titan's first rhoom, told to everyone */
+    if (path === "/titan" && req.method === "POST") {
+      try { const m = await req.json(); this.cast({ t: "titan", num: m.num || 0, name: m.name || "", title: m.title || "" }); } catch (e) {}
+      return new Response("ok");
+    }
+    if (req.headers.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(null);
@@ -114,9 +125,63 @@ export class Comms extends DurableObject {
   }
   /* the count changed: say so shortly, once */
   async recount() {
-    if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + COUNT_EVERY);
+    if (!(await this.ctx.storage.get("countDue"))) await this.ctx.storage.put("countDue", Date.now() + COUNT_EVERY);
+    await this.plan();
   }
-  async alarm() { this.cast({ t: "online", n: this.online() }); }
+  /* one alarm, two jobs: the count (shortly after a change) and the market (every minute while anyone is online) */
+  async plan() {
+    const st = this.ctx.storage, now = Date.now();
+    let t = (await st.get("countDue")) || Infinity;
+    if (this.env.COINGECKO_KEY && this.ctx.getWebSockets().length) t = Math.min(t, (await st.get("mkDue")) || now);
+    if (t === Infinity) return;
+    const cur = await st.getAlarm();
+    if (cur == null || cur > t) await st.setAlarm(Math.max(t, now + 50));
+  }
+  async alarm() {
+    const st = this.ctx.storage, now = Date.now();
+    const cd = await st.get("countDue");
+    if (cd && now >= cd - 100) { await st.delete("countDue"); this.cast({ t: "online", n: this.online() }); }
+    if (this.env.COINGECKO_KEY && this.ctx.getWebSockets().length && now >= ((await st.get("mkDue")) || 0) - 100) {
+      await st.put("mkDue", now + EVERY_MS);
+      await this.market();
+    }
+    await this.plan();
+  }
+
+  /* ---- the market (10 Dec 2026, src/market.js): big trades and cascades, read once a minute, sent to every rhoom ---- */
+  get sql() {
+    if (!this._sql) {
+      this._sql = this.ctx.storage.sql;
+      this._sql.exec("CREATE TABLE IF NOT EXISTS mk_log (t INTEGER, sym TEXT, price REAL, oi REAL, oi1h REAL)");
+      this._sql.exec("CREATE TABLE IF NOT EXISTS mk_casc (t INTEGER, sym TEXT, side TEXT, oi1h REAL, move REAL)");
+    }
+    return this._sql;
+  }
+  async market() {
+    try {
+      if (!this.mk) this.mk = (await this.ctx.storage.get("mk")) || {};
+      const now = Date.now(), b = this.mk.px && this.mk.px.BTC;
+      /* until there is an hour of minute prices, the hour's move comes from the conditions reading (no extra calls) */
+      let wx = null;
+      if (!b || !b.length || now - b[0][0] < 50 * 60 * 1000) {
+        try { const r = await this.env.REACHES.get(this.env.REACHES.idFromName("all")).fetch("https://reaches/weather"); if (r.ok) wx = (await r.json()).coins || null; } catch (e) {}
+      }
+      const r = await readMarket(this.env, this.mk, wx);
+      await this.ctx.storage.put("mk", this.mk);
+      if (r.trades.length || r.cascade) this.cast({ t: "mkt", trades: r.trades, cascade: r.cascade });
+      for (const x of r.rows) this.sql.exec("INSERT INTO mk_log VALUES (?, ?, ?, ?, ?)", now, x.sym, x.price, x.oi, x.oi1h);
+      if (r.cascade) this.sql.exec("INSERT INTO mk_casc VALUES (?, ?, ?, ?, ?)", now, r.cascade.sym, r.cascade.side, r.cascade.oi, r.cascade.move);
+      if (now - (this.mkPruned || 0) > 3600e3) { this.mkPruned = now; this.sql.exec("DELETE FROM mk_log WHERE t < ?", now - 14 * 864e5); }
+    } catch (e) { console.error("market:", e && e.message); }
+  }
+  /* per coin: the deepest hourly open-interest falls seen, how many minutes passed the cascade line, and the cascades called */
+  marketLog() {
+    const day = Date.now() - 864e5, week = Date.now() - 7 * 864e5;
+    const per = this.sql.exec("SELECT sym, COUNT(*) AS minutes, MIN(oi1h) AS deepest, SUM(CASE WHEN oi1h <= -1.5 THEN 1 ELSE 0 END) AS past_line, MAX(t) AS last FROM mk_log WHERE t > ? GROUP BY sym", week).toArray();
+    const today = this.sql.exec("SELECT sym, MIN(oi1h) AS deepest FROM mk_log WHERE t > ? GROUP BY sym", day).toArray();
+    const casc = this.sql.exec("SELECT t, sym, side, oi1h, move FROM mk_casc ORDER BY t DESC LIMIT 50").toArray();
+    return new Response(JSON.stringify({ week: per, today, cascades: casc }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  }
 
   /* who may talk: a rhoom holder, shown by the pass the wallet sign-in gave them (OPEN_CHAT=1 lets anyone, for testing) */
   async canTalk(hello) {
@@ -141,7 +206,7 @@ export class Comms extends DurableObject {
       const me = { id, name: clean(msg.name, 32) || "rhoom", hue: hueOf(msg.hue), talk: await this.canTalk(msg) };
       ws.serializeAttachment(me);
       this.send(ws, { t: "welcome", you: id, talk: me.talk, log: await this.load(), online: this.online() });
-      await this.recount();
+      await this.recount();   /* and, with someone online, the market's minute starts if it had stopped */
       return;
     }
     if (!a) return;
@@ -334,7 +399,7 @@ export class Reaches extends DurableObject {
     if (!b || !/^[a-z0-9]{12,24}$/.test(b.id || "") || !/^[0-9a-f]{32}$/.test(b.key || "") || !PLACE.test(b.place || ""))
       return json({ error: "bad id" }, 400);
     const kh = await hash(b.key);
-    const w = await this.owner(b);
+    const own = await this.ownerOf(b), w = own ? own.w : "";
     if (!w) return json({ error: "only minted rhooms claim titans" }, 403);
     const r = [...this.sql.exec("SELECT kh FROM reach WHERE id = ?", b.id)][0] || [...this.sql.exec("SELECT kh FROM titan WHERE id = ? LIMIT 1", b.id)][0];
     if (r && r.kh !== kh) return json({ error: "not yours" }, 403);
@@ -349,7 +414,13 @@ export class Reaches extends DurableObject {
       if (last && last.at && now - last.at < TITAN_GAP) return json({ error: "too soon" }, 429);
       this.sql.exec("INSERT INTO titan (place, id, kh, name, hex, at, w) VALUES (?, ?, ?, ?, ?, ?, ?)", b.place, b.id, kh, name, hex, now, w);
     }
-    return json(Object.assign(this.titanList(b.place, b.id), { fresh: !had }));
+    const out = Object.assign(this.titanList(b.place, b.id), { fresh: !had });
+    /* 11 Dec: the first rhoom on a titan is told to every open rhoom, in the chat */
+    if (!had && out.you === 1) {
+      const msg = { num: own.rn || 0, name, title: clean(b.title, 40) };
+      try { await this.env.COMMS.get(this.env.COMMS.idFromName("all")).fetch("https://comms/titan", { method: "POST", body: JSON.stringify(msg) }); } catch (e) {}
+    }
+    return json(out);
   }
 
   /* ---------- saves: a minted rhoom's progress, so it opens the same on any device ----------
