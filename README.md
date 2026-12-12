@@ -21,7 +21,28 @@ Built for people who love the solitude of working alone, without feeling alone.
 **Live app:** https://rhooms.rhooms-server.workers.dev · **Demo video:** _coming soon_ · Built for the CoinGecko ×
 Superteam **Long Tail** hackathon, Consumer Apps track.
 
-<!-- screenshots: 2-4 to add here -->
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/main-visual.jpg"><img src="docs/screenshots/main-visual.jpg" alt="The rhoom at rest, with the market report open on the left and global comms on the right"></a></td>
+    <td width="50%"><a href="docs/screenshots/focus-journey.jpg"><img src="docs/screenshots/focus-journey.jpg" alt="A focus journey to the ice world Morlo II, nine minutes to go, under a green aurora"></a></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>The rhoom.</b> At rest, with global comms on the right and the market report on the left: BTC, ETH and SOL
+      and their moves (market price data powered by CoinGecko), and Solana's transactions per second against its usual.</td>
+    <td valign="top"><b>A focus journey.</b> On the way to Morlo II, an ice world, with nine minutes to go. A rising market
+      lights the sky green, and big trades are listed bottom left as they fly in.</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/market-storm-aurora.jpg"><img src="docs/screenshots/market-storm-aurora.jpg" alt="The rhoom under a full aurora in a volatile market, with a list of big trades"></a></td>
+    <td width="50%"><a href="docs/screenshots/sound-module.jpg"><img src="docs/screenshots/sound-module.jpg" alt="The sound module: the Station visual beside the mixer of music and ambience layers"></a></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>A market storm.</b> A volatile, rising market fills the galaxy with aurora, with big BTC, ETH and SOL
+      trades and a $2.2M ETH cascade in the list. (Taken before the market's top level was renamed VOLATILE.)</td>
+    <td valign="top"><b>The sound module.</b> Every sound is synthesised live in the browser: music layers, effects and
+      ambience, mixed to taste, with a visual that plays along to what you hear.</td>
+  </tr>
+</table>
 
 ## How it's made
 
