@@ -6396,10 +6396,11 @@ const Journey=(()=>{
     S.trail.forEach(t=>{ if(isDrift(t)) ly-=Math.max(0,t.l-prev); prev=t.l; });
     return Math.max(0,ly);
   }
-  /* the route, turned so outbound points along +x, thinned to 47 stops */
+  /* the route, from where this rhoom began, turned so outbound points along +x, thinned to 47 stops
+     (12 Dec: was from the galaxy's centre, so a rhoom that began far from it drew one long first leg, as the log did) */
   function route(){
-    const c=Math.cos(-S.out), s=Math.sin(-S.out), T=S.trail, n=T.length, m=Math.min(n,47), out=[];
-    for(let k=0;k<m;k++){ const t=T[m<2?n-1:Math.round(k*(n-1)/(m-1))]; out.push([t.x*c-t.y*s,t.x*s+t.y*c]); }
+    const c=Math.cos(-S.out), s=Math.sin(-S.out), T=S.trail, n=T.length, m=Math.min(n,47), out=[], H=S.home||{x:0,y:0};
+    for(let k=0;k<m;k++){ const t=T[m<2?n-1:Math.round(k*(n-1)/(m-1))], x=t.x-H.x, y=t.y-H.y; out.push([x*c-y*s,x*s+y*c]); }
     return out;
   }
   /* only the rhoom's own, real voyage reports: not a warp, not the demo */
@@ -6696,6 +6697,8 @@ const Journey=(()=>{
   return {open,close,push,titan,get isOpen(){ return isOpen; }};
   })();
   reachPush=()=>Reaches.push(); titanArrive=d=>Reaches.titan(d);
+  /* once on opening, so the chart carries this rhoom's route as it is now (a saved rhoom restored, or a fix) */
+  setTimeout(()=>Reaches.push(true),8000);
   document.querySelector('#voyage .v-sw').addEventListener('click',()=>{ Voyage.close('l'); Reaches.open('r'); });
 
 
