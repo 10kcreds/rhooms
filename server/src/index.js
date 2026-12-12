@@ -11,6 +11,7 @@ import { pay } from "./pay.js";
 import { weather, fetchReading, WX_KEEP_MS } from "./weather.js";
 import { readMarket, EVERY_MS } from "./market.js";
 import { readChain } from "./chain.js";
+import { readSpace } from "./spacewx.js";
 
 let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
 
@@ -130,8 +131,8 @@ export class Comms extends DurableObject {
     await this.plan();
   }
   /* one alarm, two jobs: the count (shortly after a change) and the minute (every minute while anyone is online):
-     the market (CoinGecko) and the Solana pulse (the chain's own RPC) */
-  feeds() { return !!(this.env.COINGECKO_KEY || this.env.SOLANA_RPC); }
+     the market (CoinGecko), the Solana pulse (the chain's own RPC) and the space weather (NOAA, open: always on) */
+  feeds() { return true; }
   async plan() {
     const st = this.ctx.storage, now = Date.now();
     let t = (await st.get("countDue")) || Infinity;
@@ -146,7 +147,7 @@ export class Comms extends DurableObject {
     if (cd && now >= cd - 100) { await st.delete("countDue"); this.cast({ t: "online", n: this.online() }); }
     if (this.feeds() && this.ctx.getWebSockets().length && now >= ((await st.get("mkDue")) || 0) - 100) {
       await st.put("mkDue", now + EVERY_MS);
-      await Promise.all([this.env.COINGECKO_KEY ? this.market() : null, this.env.SOLANA_RPC ? this.chain() : null]);
+      await Promise.all([this.env.COINGECKO_KEY ? this.market() : null, this.env.SOLANA_RPC ? this.chain() : null, this.space()]);
     }
     await this.plan();
   }
@@ -190,6 +191,15 @@ export class Comms extends DurableObject {
       if (now - (this.chPruned || 0) > 3600e3) { this.chPruned = now; this.sql.exec("DELETE FROM ch_log WHERE t < ?", now - 14 * 864e5); }
     } catch (e) { console.error("chain:", e && e.message); }
   }
+  /* ---- live space weather (12 Dec 2026, src/spacewx.js): NOAA's Kp, forecast, solar wind and x-rays ---- */
+  async space() {
+    try {
+      const w = await readSpace();
+      if (!w) return;
+      this.sw = w; await this.ctx.storage.put("sw", w);
+      this.cast(Object.assign({ t: "sw" }, w));
+    } catch (e) { console.error("space:", e && e.message); }
+  }
   /* per coin: the deepest hourly open-interest falls seen, how many minutes passed the cascade line, and the cascades called */
   marketLog() {
     const day = Date.now() - 864e5, week = Date.now() - 7 * 864e5;
@@ -231,6 +241,9 @@ export class Comms extends DurableObject {
       /* the chain's last reading straight away, so a new rhoom's sky does not wait a minute for it */
       if (!this.ch) this.ch = (await this.ctx.storage.get("ch")) || null;
       if (this.ch && Date.now() - this.ch.at < 10 * 60e3) this.send(ws, { t: "chain", r: this.ch.r, tps: this.ch.tps, usual: this.ch.usual, h: this.ch.h || [], at: this.ch.at });
+      /* and the space weather's */
+      if (!this.sw) this.sw = (await this.ctx.storage.get("sw")) || null;
+      if (this.sw && Date.now() - this.sw.at < 15 * 60e3) this.send(ws, Object.assign({ t: "sw" }, this.sw));
       return;
     }
     if (!a) return;

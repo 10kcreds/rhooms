@@ -2346,7 +2346,7 @@ addEventListener('keydown',e=>{
     if(Chart.on){ if(!Scan.on){ Snd.ensure(); $('mapScan').click(); } return; }   /* on the chart Space only scans */
     const st=spaceStep(); Snd.ensure();
     if(st==='set off') RJ.setOff();
-    else if(st==='nearest'){ const i=nearestHeard(); if(i>=0) choose(i); }
+    else if(st==='nearest'){ const i=nearestHeard(); if(i>=0){ choose(i); const q=RJ.nav&&RJ.nav.sig[i]; if(RJ.chosen===i&&q&&RJ.signal) RJ.signal(q); } }   /* its signal plays, as when it is clicked (12 Dec) */
     else if(!Scan.on) Scan.fire();
     return; }
   if(e.repeat) return;

@@ -1475,11 +1475,21 @@ body.asleep *{animation-play-state:paused!important}
   <div id="wxSlot" class="hid">
     <section class="mod glass hid" id="wxMod" aria-hidden="true" aria-label="Conditions">
       <header class="ch">
-        <h2>conditions</h2><span id="wxLvl"></span>
+        <h2>market conditions</h2><span id="wxLvl"></span>
         <div class="sp"></div>
         <button class="fold" id="wxHide" aria-label="Hide conditions"></button>
       </header>
       <div class="wxb" id="wxBody"></div>
+    </section>
+  </div>
+  <div id="swSlot" class="hid">
+    <section class="mod glass hid" id="swMod" aria-hidden="true" aria-label="Space weather">
+      <header class="ch">
+        <h2>space weather</h2><span id="swLvl"></span>
+        <div class="sp"></div>
+        <button class="fold" id="swHide" aria-label="Hide space weather"></button>
+      </header>
+      <div class="wxb" id="swBody"></div>
     </section>
   </div>
   <div id="mkt" aria-hidden="true"></div>
@@ -1660,7 +1670,7 @@ body.asleep *{animation-play-state:paused!important}
   </div>
 </div>
 
-<script>(function(){ var b=location.protocol==='file:'?'kit/':'/kit/', q=location.protocol==='file:'?'':'?v=36';
+<script>(function(){ var b=location.protocol==='file:'?'kit/':'/kit/', q=location.protocol==='file:'?'':'?v=37';
   document.write('<script src="'+b+'world3.js'+q+'"><\/script><script src="'+b+'worlds.js'+q+'"><\/script>'); })();</script>
 <script>/* three.js comes from our own server, so the room does not depend on a CDN being up; opened as a file, from the CDN */
 (function(){ var f=location.protocol==='file:', b=f?'https://cdn.jsdelivr.net/npm/three@0.160.1/':'/vendor/three-0.160.1/';
@@ -3256,6 +3266,7 @@ const WxPanel=(()=>{
   const pct=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%';
   const usd=v=>'$'+(v>=1000?Math.round(v).toLocaleString('en-US'):v>=1?v.toFixed(2):v.toPrecision(3));
   const ARW={up:'↑',down:'↓',level:'→'};
+  const MKT={calm:'calm',restless:'restless',storm:'volatile'};   /* 12 Dec: "storm" is the space weather's word; the market's is volatile */
   function says(d){
     const L={calm:'markets are calm right now',restless:'markets are restless right now',storm:'markets are volatile right now'}[d.level];
     const D={up:', and rising',down:', and falling',level:', moving sideways'}[d.dir];
@@ -3271,9 +3282,9 @@ const WxPanel=(()=>{
     const d=W.view();
     Sol.show();
     if(!d){ main.innerHTML='<p class="wx-say">listening for the market…</p>'; lvl.textContent=''; return; }
-    lvl.textContent=d.level+' '+ARW[d.dir];
+    lvl.textContent=(MKT[d.level]||d.level)+' '+ARW[d.dir];
     const ago=Math.max(0,Math.round((Date.now()-d.at)/60000));
-    main.innerHTML='<p class="wx-now">'+d.level+'<i>'+ARW[d.dir]+'</i></p>'+
+    main.innerHTML='<p class="wx-now">'+(MKT[d.level]||d.level)+'<i>'+ARW[d.dir]+'</i></p>'+
       '<p class="wx-at">'+(d.sim?'lab · simulated':'read '+(ago<1?'just now':ago+' min ago')+' · every 5 minutes')+'</p>'+
       '<p class="wx-say">'+says(d)+'</p>'+
       (d.coins&&d.coins.length?'<ul class="wx-c"><li class="hd"><span style="text-align:left">coin</span><span style="text-align:left">price</span><span>1h</span><span>24h</span></li>'+
@@ -4027,6 +4038,9 @@ function netIn(m){
     if(typeof m.r==='number'&&isFinite(m.r)){ window.RH_CHAIN_R=Math.max(0.2,Math.min(5,m.r));
       window.RH_CHAIN={r:m.r,tps:+m.tps||0,usual:+m.usual||1,h:Array.isArray(m.h)?m.h.filter(Number.isFinite).slice(-72):[],at:+m.at||Date.now()};
       try{ WxPanel.chain(); }catch(e){} }
+  } else if(m.t==='sw'){
+    /* live space weather (NOAA, read by the worker once a minute): the LIVE SPACE WEATHER row, its report, the flashes */
+    try{ window.RH_SW&&window.RH_SW.take(m); }catch(e){}
   } else if(m.t==='replaced'){
     NET.stop=true; setCount('open in another tab');
     bubble({sys:'your rhoom is open in another tab',at:stamp()});
@@ -6760,7 +6774,7 @@ if(THREE){
   }catch(e){ window.RH_FX=null; }
   window.THREE_NS=THREE;
   const kitBase=location.protocol==='file:'?'kit/':'/kit/';
-  const loadKit=src=>new Promise(res=>{ const s=document.createElement('script'); s.src=kitBase+src+(location.protocol==='file:'?'':'?v=36');
+  const loadKit=src=>new Promise(res=>{ const s=document.createElement('script'); s.src=kitBase+src+(location.protocol==='file:'?'':'?v=37');
     s.onload=()=>res(true); s.onerror=()=>res(false); document.head.appendChild(s); });
   await Promise.all([loadKit('ships.js'),loadKit('planets.js'),loadKit('voyage.js')]);
   loadKit('grow.js');   /* how grown the rhoom is: picked in the room module (kit/grow.js) */
@@ -6971,12 +6985,13 @@ function boot(THREE){
     const bg0=scene.background.clone(), fog0=scene.fog.color.clone(), DEEP=new THREE.Color(0x010103);
     /* the aurora: ribbons of curtain light wrapping the whole sky, each with a sharp lower edge that fades upward,
        folding and breaking along its length, drifting slowly. Drawn on the inside of a sphere round everything */
-    const auU={uT:{value:0},uA:{value:0},uLo:{value:new THREE.Color()},uMid:{value:new THREE.Color()},uHi:{value:new THREE.Color()}};
+    const auU={uT:{value:0},uA:{value:0},uLo:{value:new THREE.Color()},uMid:{value:new THREE.Color()},uHi:{value:new THREE.Color()},
+      uF0:{value:new THREE.Vector4()},uF1:{value:new THREE.Vector4()},uFr:{value:new THREE.Vector2(0.05,0.05)}};
     const aurora=new THREE.Mesh(new THREE.SphereGeometry(165,96,48),new THREE.ShaderMaterial({
       uniforms:auU,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide,fog:false,
       vertexShader:`varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
       fragmentShader:`
-        varying vec3 vDir; uniform float uT; uniform float uA; uniform vec3 uLo; uniform vec3 uMid; uniform vec3 uHi;
+        varying vec3 vDir; uniform float uT; uniform float uA; uniform vec3 uLo; uniform vec3 uMid; uniform vec3 uHi; uniform vec4 uF0; uniform vec4 uF1; uniform vec2 uFr;
         float w(float x){ return 0.5 + 0.5 * sin(x); }
         /* one ribbon: x = its light, y = how far up the curtain (0 at the lower edge) */
         vec2 ribbon(float lon, float lat, float off, float t){
@@ -6995,9 +7010,62 @@ function boot(THREE){
           vec2 a = ribbon(lon, lat, 0.38, uT), b = ribbon(lon + 1.7, lat, 0.0, uT * 1.1), c = ribbon(lon + 3.1, lat, -0.38, uT * 0.9),
                e = ribbon(lon + 4.4, lat, -0.72, uT * 1.05);
           vec3 col = tint(a.y) * a.x * 0.8 + tint(b.y) * b.x + tint(c.y) * c.x + tint(e.y) * e.x * 0.9;
-          gl_FragColor = vec4(col * uA, 1.0);
+          /* a storm flash: the curtains lit from within round one point, and a faint glow of their colour about it */
+          float fl = uF0.w * exp(-(1.0 - dot(d, uF0.xyz)) / uFr.x) + uF1.w * exp(-(1.0 - dot(d, uF1.xyz)) / uFr.y);
+          gl_FragColor = vec4(col * (uA * (1.0 + 1.6 * fl) + 2.4 * fl) + tint(0.25) * fl * 0.22, 1.0);
         }`}));
     aurora.visible=false; aurora.renderOrder=-2; scene.add(aurora);
+
+    /* ---------- storm flashes (12 Dec 2026) ----------
+       While the market is VOLATILE and Earth's magnetic field is at least active (NOAA Kp 4), the aurora is lit from within now and then: a soft
+       patch of its own light that flickers and fades, somewhere in the sky you are looking at. Most are far off and faint,
+       some close and bright; one, two or three flickers; sometimes a few in a row. The harder the storm, the more often.
+       In a calm market the curtains are otherwise dark, so a flash shows them only for a moment. Silent. */
+    const Flash=(()=>{
+      const vd=new THREE.Vector3(), slots=[{a:-1},{a:-1}];
+      /* intermittent: spells of flashes, then lulls of nothing; inside a spell the gaps are uneven, sometimes two or
+         three come close together. A harder storm has longer spells and shorter lulls */
+      let next=2, burst=0, spell=0, lull=0;
+      /* the light over time, by pattern: 1, 2 or 3 flickers, then a fade */
+      const PAT=[[[0,0.05,1]],[[0,0.05,1],[0.13,0.05,0.7]],[[0,0.04,0.8],[0.1,0.05,1],[0.24,0.04,0.55]]];
+      function env(S){ let L=0; S.p.forEach(([t0,up,k])=>{ const a=S.a-t0; if(a<0) return;
+          L=Math.max(L,a<up?k*a/up:k*Math.exp(-(a-up)/S.dec)); }); return L; }
+      function fire(near){
+        const S=slots[0].a<0||slots[0].a>slots[1].a?slots[0]:slots[1];
+        near=near==null?Math.pow(Math.random(),1.7+2.2*(1-(api._g||0))):near;   /* the quieter the field, the farther off */
+        camera.getWorldDirection(vd); const vlon=Math.atan2(vd.z,vd.x), vlat=Math.asin(Math.max(-1,Math.min(1,vd.y)));
+        const lon=vlon+(Math.random()-0.5)*1.3, lat=vlat+0.08+Math.random()*0.3;
+        S.dir=new THREE.Vector3(Math.cos(lat)*Math.cos(lon),Math.sin(lat),Math.cos(lat)*Math.sin(lon));
+        S.k=0.2+0.8*near; S.r=0.018+0.1*near; S.dec=0.12+0.25*near+Math.random()*0.15;
+        const jit=0.6+Math.random()*0.9;   /* the flickers' own timing varies too */
+        S.p=PAT[Math.floor(Math.random()*PAT.length)].map(([t0,up,k])=>[t0*jit,up*(0.7+Math.random()*0.8),k*(0.75+Math.random()*0.25)]); S.a=0;
+      }
+      const api={off:false,fire,
+        /* both at once (the user's rule, 12 Dec): a VOLATILE market (the sky's energy, so it eases in and rests on a
+           journey) and Earth's field at least ACTIVE (Kp 4). Kp sets how much: at 4 a few faint far ones with long
+           lulls; through G1..G4 more often, brighter, and more of them close */
+        tick(dt,E,U){
+          const sw=window.RH_SW, kp=sw&&sw.kp?sw.kp():null, on=!api.off&&kp!=null&&kp>=4&&E>=0.67;   /* 0.67: where the market reads VOLATILE */
+          api._g=kp==null?0:Math.min(1,Math.max(0,(kp-4)/4));
+          if(on){ const g=api._g;   /* Kp 4 → 0 .. Kp 8 → 1 */
+            if(lull>0){ lull-=dt; if(lull<=0){ spell=(5+Math.random()*12)*(1+0.8*g); next=0.3+Math.random()*1.5; } }
+            else{ spell-=dt; next-=dt;
+              if(next<=0){ fire();
+                if(burst>0){ burst--; next=0.2+Math.random()*0.6; }
+                else{ if(Math.random()<0.25) burst=1+Math.floor(Math.random()*2);
+                  next=(1.5+Math.random()*Math.random()*8)*(2.2-1.5*g); } }
+              if(spell<=0) lull=(12+Math.random()*40)*(1.8-1.2*g); } }
+          else{ lull=0; spell=4+Math.random()*6; }
+          let any=0; api._U=U; api._S=slots;
+          slots.forEach((S,i)=>{ const u=U['uF'+i], r=U.uFr.value;
+            if(S.a<0){ u.value.w=0; return; }
+            S.a+=dt/(api.slow||1); const L=env(S)*S.k; u.value.set(S.dir.x,S.dir.y,S.dir.z,L); if(i) r.y=S.r; else r.x=S.r;
+            any=Math.max(any,L); if(S.a>2.5) S.a=-1; });
+          return any;
+        }};
+      window.RH_FLASH=api;
+      return api;
+    })();
     const lerp3=(a,b,k,o)=>o.copy(a).lerp(b,k);
     const tmp=[new THREE.Color(),new THREE.Color(),new THREE.Color()];
     function pull(){
@@ -7010,6 +7078,8 @@ function boot(THREE){
     }
     if(ON){ pull(); setInterval(pull,5*60*1000); }
     const word=e=>e<0.34?'calm':e<0.67?'restless':'storm', arrow=m=>m>0.2?'↑':m<-0.2?'↓':'→';
+    /* 12 Dec: the market's top level reads VOLATILE, so "storm" is kept for the space weather (the key stays "storm") */
+    const MKT={calm:'calm',restless:'restless',storm:'volatile'};
     /* a surge: a liquidation cascade (market pings, kit/voyage.js) throws the sky into a storm at once, holds it, then lets it go */
     window.RH_WX_SURGE=(m,e,secs)=>{ if(ON) st.surge={m,e,at:performance.now()/1000,dur:secs||120}; };
     function tick(dt,t){
@@ -7030,7 +7100,8 @@ function boot(THREE){
       for(let i=0;i<3;i++){ tmp[i].copy(PAL.level[i]).lerp(PAL.up[i],U).lerp(PAL.down[i],D); }
       auU.uLo.value.copy(tmp[0]); auU.uMid.value.copy(tmp[1]); auU.uHi.value.copy(tmp[2]);
       const A=act*(1.25+0.3*U+1.0*D);   /* red reads dimmer than green: the falling aurora gets more light */
-      auU.uA.value=A; auU.uT.value=t; aurora.visible=A>0.003;
+      const fl=Flash.tick(dt,E,auU);
+      auU.uA.value=A; auU.uT.value=t; aurora.visible=A>0.003||fl>0.002;
       aurora.position.copy(camera.position);   /* the sky goes where you go: always round you, never an object out there */
       /* falling: the galaxy sinks to a deeper black and navy; the nebula dims and cools */
       const Dk=act*D;
@@ -7051,10 +7122,10 @@ function boot(THREE){
       const have=st.manual||st.data, lv=word(st.want.e), dir=st.want.m>0.2?'up':st.want.m<-0.2?'down':'';
       /* restless or storm with a direction: the arrow takes the colour (green up, red down) */
       const tone=!trip&&have&&lv!=='calm'&&dir?dir+' '+lv:'';
-      const v=trip?'<u>— · PAUSED</u>':have?'<b>'+lv.toUpperCase()+'</b><u'+(tone?' class="'+dir+'"':'')+'>'+arrow(st.want.m)+'</u>':'<u>— · LISTENING</u>';
-      const tip=' title="live conditions: the crypto market, read as sky. open the report"';
+      const v=trip?'<u>— · PAUSED</u>':have?'<b>'+(MKT[lv]||lv).toUpperCase()+'</b><u'+(tone?' class="'+dir+'"':'')+'>'+arrow(st.want.m)+'</u>':'<u>— · LISTENING</u>';
+      const tip=' title="live market conditions: the crypto market, read as sky. open the report"';
       const ICON='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.9 7.6h4.6a1.75 1.75 0 0 0 .15-3.5A2.35 2.35 0 0 0 3.2 4.3 1.65 1.65 0 0 0 2.9 7.6z"/></svg>';
-      return '<div class="nr wx"><span class="nk"'+tip+'>'+ICON+'live conditions</span><span class="nv"'+tip+'>'+v+'</span></div>';
+      return '<div class="nr wx"><span class="nk"'+tip+'>'+ICON+'live market conditions</span><span class="nv"'+tip+'>'+v+'</span></div>';
     }:null;
     /* ---- the lab's own panel (weather-lab.html only): fake any weather, or watch the real one ---- */
     const lab=(()=>{
@@ -7064,7 +7135,7 @@ function boot(THREE){
         '<div class="wl-r"><button data-m="live" class="on">live</button><button data-m="man">manual</button><button data-f>fast ease</button><button data-t>journey</button></div>'+
         '<label>mood <span id="wlM">0</span><input id="wlMood" type="range" min="-1" max="1" step="0.01" value="0"></label>'+
         '<label>energy <span id="wlE">0</span><input id="wlEn" type="range" min="0" max="1" step="0.01" value="0"></label>'+
-        '<div class="wl-r">'+[['calm ↑',0.7,0.1],['calm →',0,0.1],['restless ↑',0.6,0.5],['restless ↓',-0.6,0.5],['storm ↑',0.9,0.9],['storm ↓',-0.9,0.9]]
+        '<div class="wl-r">'+[['calm ↑',0.7,0.1],['calm →',0,0.1],['restless ↑',0.6,0.5],['restless ↓',-0.6,0.5],['volatile ↑',0.9,0.9],['volatile ↓',-0.9,0.9]]
           .map(p=>'<button data-p="'+p[1]+','+p[2]+'">'+p[0]+'</button>').join('')+'</div>'+
         '<pre id="wlD">waiting for the live reading…</pre>';
       document.body.appendChild(el);
@@ -7741,26 +7812,107 @@ function boot(THREE){
     /* ---- the people: a shadow each, in one of ten places around the table ---- */
     const AV_R=2.35, SLOTS=10, avG=new THREE.Group(); room.add(avG);
     const AVS=new Map(), used=new Set();
-    const RAMP=(()=>{ const c=document.createElement('canvas'); c.width=4; c.height=128;
-      const x=c.getContext('2d'), g=x.createLinearGradient(0,0,0,128);
-      g.addColorStop(0,'#555'); g.addColorStop(0.12,'#ddd'); g.addColorStop(0.3,'#fff'); g.addColorStop(0.94,'#fff'); g.addColorStop(1,'#999');
-      x.fillStyle=g; x.fillRect(0,0,4,128); return new THREE.CanvasTexture(c); })();
-    const BODY=new THREE.CylinderGeometry(0.14,0.1,1.5,24,1,true), HEAD=new THREE.SphereGeometry(0.115,18,12);
+    /* 12 Dec: the shadow, v2. A hooded figure in a cloak: the hood grows out of the shoulders, open at the front onto
+       nothing (the head inside takes almost no light), so there is no face. The console's light grazes its edge in its
+       colour (more so with the console behind it), the hem thins into slow smoke, and the hologram's stutter crosses
+       its front. It stands at rest, breathing barely. Solid, not see-through: a see-through figure is sorted against
+       the glass, the hologram and the glows every frame, and as the view turns its pieces flash see-through one by one;
+       the smoky hem keeps soft edges through the antialiasing (alpha to coverage) instead. Lab: fig-lab.html */
+    const FIG={hood:0.6,shoulder:0.75,flare:0.65,rim:1.0,smoke:0.75};
+    const FIGV=`
+      uniform float uTime,uSmoke,uBase;
+      varying vec3 vW; varying vec3 vN; varying float vH;
+      void main(){
+        vec3 p=position;
+        #ifdef FLUT
+        float k=clamp(1.0-p.y/0.55,0.0,1.0); k*=k;
+        float a=atan(p.z,p.x);
+        p.xz*=1.0+uSmoke*k*(0.07*sin(a*5.0+uTime*1.3)+0.05*sin(a*3.0-uTime*0.9+p.y*9.0));
+        #endif
+        vec3 nn=normal;
+        #ifdef OUT
+        if(dot(nn.xz,p.xz)<0.0) nn=-nn;
+        #endif
+        vec4 w=modelMatrix*vec4(p,1.0);
+        vW=w.xyz; vN=normalize(mat3(modelMatrix)*nn); vH=w.y-uBase;
+        gl_Position=projectionMatrix*viewMatrix*w;
+      }`;
+    const FIGF=`
+      uniform vec3 uCol,uDark,uCon; uniform float uRim,uFlare,uAppear,uSmoke,uTime,uGlitch;
+      varying vec3 vW; varying vec3 vN; varying float vH;
+      float hash(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+      float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
+        return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+      void main(){
+        vec3 N=normalize(vN), V=normalize(cameraPosition-vW);
+        vec3 L=normalize(uCon-vW);
+        float fres=pow(1.0-abs(dot(N,V)),4.0);
+        float face=clamp(dot(N,L),0.0,1.0), back=pow(max(0.0,dot(-V,L)),1.5);
+        float rim=fres*(face*face*1.2+back*0.7)*uRim;
+        #ifdef DIM
+        rim*=0.08;
+        #endif
+        /* the hem: smoke, rising slowly */
+        float n=noise(vec3(vW.xz*7.0,vH*5.0-uTime*0.35))*0.6+noise(vec3(vW.xz*15.0,vH*11.0-uTime*0.6))*0.4;
+        float band=0.05+0.45*uSmoke;
+        float dis=smoothstep(0.0,band,vH-band*0.2+(n-0.5)*band*1.2);
+        /* the hologram's stutter crosses its front */
+        float gl=uGlitch*step(0.86,fract(vH*14.0+uTime*23.0))*face;
+        vec3 c=uDark+uCol*(rim+uFlare*0.9+gl*0.5);
+        float al=uAppear*dis;
+        if(al<0.01) discard;
+        gl_FragColor=vec4(c,al);
+        #include <colorspace_fragment>
+      }`;
+    const fV=new THREE.Vector3();
     function smoke(col){
-      const g=new THREE.Group();
-      const dark=new THREE.MeshBasicMaterial({color:0x040508,transparent:true,opacity:0,alphaMap:RAMP,depthWrite:false,side:THREE.DoubleSide});
-      const darkH=new THREE.MeshBasicMaterial({color:0x040508,transparent:true,opacity:0});
-      const lit=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0,alphaMap:RAMP,depthWrite:false,
-        blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false});
-      const b1=new THREE.Mesh(BODY,dark); b1.position.y=0.75; b1.castShadow=true; g.add(b1);
-      const h1=new THREE.Mesh(HEAD,darkH); h1.position.y=1.47; h1.castShadow=true; g.add(h1);
-      const b2=new THREE.Mesh(BODY,lit); b2.position.y=0.75; g.add(b2);
-      const h2=new THREE.Mesh(HEAD,lit); h2.position.y=1.47; g.add(h2);
-      /* thin figures, not pawns; any thinner and the bloom off the floor washes them out */
-      g.scale.set(0.85,1,0.85);
-      return {g,lit,hex:col,col:new THREE.Color(col),since:99,appear:0,ph:RND()*TAU,
-        set(f,ap){ dark.opacity=0.96*ap; darkH.opacity=0.96*ap; lit.opacity=f*0.9*ap; },
-        free(){ [dark,darkH,lit].forEach(m=>m.dispose()); }};
+      const P=FIG, g=new THREE.Group(), pose=new THREE.Group(); g.add(pose);
+      const u={uCol:{value:new THREE.Color(col)},uDark:{value:new THREE.Color(0x040508)},uCon:{value:new THREE.Vector3()},
+        uRim:{value:P.rim},uFlare:{value:0},uAppear:{value:0},uSmoke:{value:P.smoke},uTime:{value:0},uGlitch:{value:0},uBase:{value:0}};
+      const mk=defs=>new THREE.ShaderMaterial({uniforms:u,defines:defs,vertexShader:FIGV,fragmentShader:FIGF,
+        transparent:false,depthWrite:true,alphaToCoverage:true,side:THREE.DoubleSide});
+      /* solid, not see-through: a see-through figure is sorted against the glass, the hologram and the glows every
+         frame, and as the view turns its pieces swap places with them and flash see-through one by one. The smoky hem
+         and the fade-in keep soft edges through the antialiasing (alpha to coverage) instead */
+      const mBody=mk({FLUT:1,OUT:1}), mHood=mk({OUT:1}), mHead=mk({DIM:1});
+      /* the cloak: one profile, turned, then flattened front to back */
+      const sh=P.shoulder, fl=P.flare;
+      const prof=[[0.12+0.13*fl,0],[0.115+0.11*fl,0.06],[0.13+0.04*fl,0.35],[0.135,0.7],[0.145,0.95],[0.16+0.04*sh,1.13],
+        [0.17+0.08*sh,1.25],[0.15+0.07*sh,1.33],[0.09,1.39],[0.05,1.41],[0.001,1.42]].map(([r,y])=>new THREE.Vector2(r,y));
+      const bp=new THREE.SplineCurve(prof).getPoints(56);
+      const gBody=new THREE.LatheGeometry(bp,44); gBody.scale(1,1,0.7);
+      /* the cloak's own radius at a height, so the hood can start on it */
+      const rB=y=>{ for(let j=1;j<bp.length;j++) if(bp[j].y>=y){ const p0=bp[j-1], p1=bp[j], k=(y-p0.y)/Math.max(1e-6,p1.y-p0.y); return p0.x+(p1.x-p0.x)*k; } return 0; };
+      /* the hood: it grows out of the tops of the shoulders (its lowest ring sits just inside the cloak, the next just
+         outside, both on the cloak's own curve and its own flattening), then rises to wrap the head and falls back to a
+         soft peak. Open at the front, deeper with the dial; the head inside sits back in it */
+      const gap=0.8+0.9*P.hood;
+      const hp=[[rB(1.10)-0.006,1.10],[rB(1.17)+0.002,1.17],[rB(1.23)+0.005,1.23],[rB(1.29)+0.006,1.29],
+        [0.15,1.38],[0.145,1.44],[0.138,1.51],[0.126,1.58],[0.098,1.64],[0.058,1.685],[0.02,1.71],[0.001,1.715]]
+        .map(([r,y])=>new THREE.Vector2(r,y));
+      const gHood=new THREE.LatheGeometry(new THREE.SplineCurve(hp).getPoints(48),44,gap/2,TAU-gap);
+      { const A=gHood.attributes.position, ss=(e0,e1,x)=>{ const k=Math.min(1,Math.max(0,(x-e0)/(e1-e0))); return k*k*(3-2*k); };
+        for(let j=0;j<A.count;j++){ const y=A.getY(j), t=ss(1.29,1.46,y);
+          const zTop=0.92+0.3*P.hood*Math.max(0,y-1.40)/0.3;     /* the cowl reaches forward over the face */
+          let zz=A.getZ(j)*(0.7+(zTop-0.7)*t);
+          zz-=Math.max(0,y-1.54)*Math.max(0,y-1.54)*1.6;        /* and the peak falls back */
+          A.setZ(j,zz); A.setX(j,A.getX(j)*(1-0.06*t)); }
+        gHood.computeVertexNormals(); }
+      const gHead=new THREE.SphereGeometry(0.096,20,14);
+      const body=new THREE.Mesh(gBody,mBody); body.castShadow=true; pose.add(body);
+      const hood=new THREE.Mesh(gHood,mHood); hood.castShadow=true; pose.add(hood);
+      const hd=new THREE.Mesh(gHead,mHead); hd.position.set(0,1.485,-0.02); hd.castShadow=true; pose.add(hd);
+      const ph=RND()*TAU;
+      const a={g,lit:{color:u.uCol.value},hex:col,col:new THREE.Color(col),since:99,appear:0,ph,
+        set(f,ap){ u.uFlare.value=f; u.uAppear.value=ap; },
+        v2(t,dt,gl,still){
+          pose.scale.y=still?1:1+Math.sin(t*0.42+ph)*0.004;   /* breath, barely */
+          u.uTime.value=t; u.uGlitch.value=gl; u.uRim.value=P.rim; u.uSmoke.value=P.smoke;
+          conL.getWorldPosition(u.uCon.value); g.getWorldPosition(fV); u.uBase.value=fV.y;
+        },
+        free(){ [mBody,mHood,mHead,gBody,gHood,gHead].forEach(m=>m.dispose()); }};
+      return a;
     }
     /* anyone not yet standing gets a free place, picked at random */
     function sync(people){
@@ -7827,7 +7979,7 @@ function boot(THREE){
         AVS.forEach(a=>{
           a.since+=dt; a.appear=Math.min(1,a.appear+dt/1.2);
           const f=a.since<0.12?a.since/0.12:Math.exp(-Math.max(0,a.since-0.6)/1.4);
-          a.set(f,a.appear);
+          a.set(f,a.appear); a.v2(t,dt,gl,still);
           if(!still) a.g.position.y=Math.sin(t*0.9+a.ph)*0.006;
           if(f>0.02&&(!sp||f>sp.f)){ sp=a; sp.f=f; }
         });
@@ -8455,6 +8607,242 @@ function boot(THREE){
       casc.n++; if(casc.usd) casc.c.textContent=money(casc.usd*Math.min(1,casc.n/casc.N))+' wiped'; casc.row.classList.remove('hit'); void casc.row.offsetWidth; casc.row.classList.add('hit');
     } else if(d.kind==='crash'&&casc){ if(casc.usd) casc.c.textContent=money(casc.usd)+' wiped'; casc=null; }   /* the break: the full figure */
   });
+})();
+</script>
+
+<!-- ============ LIVE SPACE WEATHER (12 Dec 2026) ============
+     A second row in the bearings, under the market's: the real space weather, from NOAA's Space Weather Prediction
+     Center (open data, no key). It opens its own module on the left, like the market report: Kp now and the next
+     three days, the solar wind and the sun's x-rays, drawn as small charts, with the source quoted at the foot.
+     Live, the worker reads NOAA once a minute and sends it with the comms (server/src/spacewx.js, t: "sw"); opened
+     locally (labs, a file) the browser reads NOAA itself. The lab's buttons only appear in weather-lab.html. -->
+<style>
+#swSlot{--nside:190px;--nring:13px}
+#swSlot{flex:none;width:min(340px,calc(100vw - 32px));max-height:min(600px,calc(100vh - 230px));display:flex;pointer-events:auto;margin-bottom:2px;
+  transition:max-height .45s var(--ease),margin-bottom .45s var(--ease)}
+#swSlot.hid{max-height:0;margin-bottom:-9px;pointer-events:none}
+#swSlot .mod{flex:1;display:flex;flex-direction:column;min-height:0;transform-origin:8% 100%}
+@media (max-width:880px){ #swSlot{order:9;max-height:min(460px,calc(100vh - 260px));transform-origin:8% 0} #swSlot .mod{transform-origin:8% 0} }
+#swLvl{font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--fg2)}
+#swLvl.q,#swBody .q{color:#7DFFB0} #swLvl.a,#swBody .a{color:#FFD27A} #swLvl.s,#swBody .s{color:#FF6B7A}
+#swBody{position:relative}
+#swBody .sw-blk{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--hair)}
+#swBody canvas.sw-cv{display:block;width:100%;height:70px;margin:8px 0 0;cursor:crosshair}
+#swBody canvas.sw-cv.tall{height:84px}
+#swBody .sw-tip{position:absolute;z-index:2;pointer-events:none;padding:4px 7px;border-radius:6px;background:rgba(6,8,16,.92);border:1px solid var(--hair2);
+  font:300 8px/1.3 var(--mono);letter-spacing:.14em;color:var(--fg);white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .12s}
+#swBody .sw-tip.on{opacity:1}
+#swBody .sw-sc{display:flex;flex-wrap:wrap;gap:6px 14px;white-space:nowrap;margin:8px 0 0;font:300 7.5px/1.4 var(--mono);letter-spacing:.2em;color:var(--dim)}
+#swBody .sw-sc b{font-weight:400;color:var(--fg2)}
+#swBody .sw-src{display:flex;align-items:center;gap:7px;margin-top:16px;font:300 8px/1.4 var(--mono);letter-spacing:.2em;color:var(--dim)}
+#swBody .sw-src a{display:inline-flex;align-items:center;gap:6px;color:var(--fg2);text-decoration:none}
+#swBody .sw-src a:hover{color:var(--fg)}
+#swBody .sw-src svg{width:14px;height:14px;fill:none;stroke:#FFD98A;stroke-width:1.2;filter:drop-shadow(0 0 4px rgba(255,217,138,.5))}
+#nav .sw .nk,#nav .sw .nv{cursor:pointer;pointer-events:auto}
+#nav .sw u{font-size:8px;letter-spacing:.14em}
+#nav .sw u.q{color:#5BF09A} #nav .sw u.a{color:#FFC864;text-shadow:0 0 9px rgba(255,200,100,.5)} #nav .sw u.s{color:#FF5A6E;text-shadow:0 0 9px rgba(255,90,110,.6)}
+#nav .sw:hover .nv b,#nav .sw .nv:hover b,#nav .sw .nk:hover + .nv b{color:#fff}
+#swLab{margin-top:10px;padding-top:9px;border-top:1px solid var(--hair)}
+#swLab label{grid-template-columns:70px 44px 1fr}
+</style>
+<script>
+(()=>{
+  /* ---------------- the data: NOAA SWPC, read every minute ---------------- */
+  const N='https://services.swpc.noaa.gov/', J=u=>fetch(N+u,{cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); });
+  const SW={d:null,sim:{kp:null,wind:null},
+    /* the worker's reading (comms, t: "sw"), into the shape the panel draws */
+    take(m){ if(!m||typeof m.kp!=='number'||!isFinite(m.kp)) return;
+      const P=a=>Array.isArray(a)?a.filter(x=>Array.isArray(x)&&isFinite(x[0])&&isFinite(x[1])):[];
+      this.d={at:+m.at||Date.now(),kp:m.kp,fc:P(m.fc).map(x=>({t:x[0],kp:x[1],pred:!!x[2]})),
+        wind:m.wind&&isFinite(m.wind.v)?{v:m.wind.v,h:P(m.wind.h).map(x=>({t:x[0],v:x[1]}))}:null,
+        bz:isFinite(m.bz)&&m.bz!==null?{v:m.bz}:null, xr:P(m.xr).map(x=>({t:x[0],v:x[1]})),
+        xNow:m.xNow||null, flare:m.flare&&m.flare.c?{c:String(m.flare.c),t:+m.flare.t}:null,
+        scales:m.scales||{G:0,S:0,R:0}};
+      this.err=null; Panel.paint(); },
+    kp(){ return this.sim.kp!=null?this.sim.kp:this.d?this.d.kp:null; },
+    wind(){ return this.sim.wind!=null?this.sim.wind:this.d&&this.d.wind?this.d.wind.v:420; }};
+  window.RH_SW=SW;
+  const T=s=>new Date(/Z$/.test(s)?s:s+'Z').getTime();
+  async function read(){
+    try{
+      const [k1,fc,wd,mg,xr,fl,sc]=await Promise.all([J('json/planetary_k_index_1m.json'),J('products/noaa-planetary-k-index-forecast.json'),
+        J('json/rtsw/rtsw_wind_1m.json'),J('json/rtsw/rtsw_mag_1m.json'),J('json/goes/primary/xrays-1-day.json'),
+        J('json/goes/primary/xray-flares-latest.json'),J('products/noaa-scales.json')]);
+      const now=Date.now();
+      /* the solar wind: the spacecraft NOAA is using now ("active"), into 10-minute steps */
+      const step=(rows,key)=>{ const b=new Map(); rows.forEach(r=>{ if(!r.active||r[key]==null) return; const t=T(r.time_tag), k=Math.floor(t/6e5);
+          const o=b.get(k)||{t:k*6e5+3e5,s:0,n:0}; o.s+=r[key]; o.n++; b.set(k,o); });
+        return [...b.values()].sort((a,c)=>a.t-c.t).map(o=>({t:o.t,v:o.s/o.n})); };
+      const ws=step(wd,'proton_speed'), bz=step(mg,'bz_gsm');
+      const xs=xr.filter(r=>r.energy==='0.1-0.8nm'&&r.flux>0).map(r=>({t:T(r.time_tag),v:r.flux}));
+      const x10=[]; for(let i=0;i<xs.length;i+=5){ const g=xs.slice(i,i+5); x10.push({t:g[0].t,v:Math.max(...g.map(o=>o.v))}); }
+      const f=fl&&fl[0]||{}, s0=sc&&sc['0']||{};
+      SW.d={at:now,kp:k1[k1.length-1].estimated_kp,
+        fc:fc.map(r=>({t:T(r.time_tag),kp:+r.kp,pred:r.observed!=='observed',g:r.noaa_scale})),
+        wind:ws.length?{v:ws[ws.length-1].v,h:ws}:null, bz:bz.length?{v:bz[bz.length-1].v,h:bz}:null,
+        xr:x10, xNow:f.current_class, flare:f.max_class?{c:f.max_class,t:T(f.max_time)}:null,
+        scales:{G:s0.G&&s0.G.Scale,S:s0.S&&s0.S.Scale,R:s0.R&&s0.R.Scale}};
+      SW.err=null;
+    }catch(e){ SW.err=e.message; }
+    Panel.paint();
+  }
+
+  /* ---------------- words ---------------- */
+  /* NOAA's G scale comes straight from Kp: G1 = 5, G2 = 6, G3 = 7, G4 = 8 (to 9-), G5 = 9. Below 5 there is no G */
+  const gOf=k=>k>=9?5:k>=8?4:k>=7?3:k>=6?2:k>=5?1:0;
+  const GN=['','minor','moderate','strong','severe','extreme'];
+  const kword=k=>{ const g=gOf(k); return g?'G'+g+' '+GN[g]+' storm':k>=4?'active':'quiet'; };
+  const kshort=k=>{ const g=gOf(k); return g?'G'+g+' storm':k>=4?'active':'quiet'; };
+  const kcls=k=>k>=5?'s':k>=4?'a':'q';
+  const wword=v=>v>=650?'very fast':v>=500?'fast':v>=380?'steady':'slow';
+  const xcls=f=>{ const L=['A','B','C','M','X'], e=Math.max(-8,Math.min(-4,Math.floor(Math.log10(f)))), k=L[e+8];
+    return k+(f/Math.pow(10,e)).toFixed(1); };
+  const DAY=t=>new Date(t).toLocaleDateString([], {weekday:'short'}), HM=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  function says(d,kp){
+    const ahead=d.fc.filter(r=>r.pred&&r.t>Date.now()), pk=ahead.reduce((a,r)=>r.kp>a.kp?r:a,{kp:0,t:0});
+    let s="earth's magnetic field is "+kword(kp)+(kp>=5?' right now':'')+' (kp '+kp.toFixed(1)+').';
+    if(d.wind){ const v=SW.wind(); s+=' the solar wind is '+wword(v)+' at '+Math.round(v)+' km/s';
+      if(d.bz){ const b=d.bz.v; s+=b<=-5?', its field turned south ('+b.toFixed(1)+' nT), which lets storms in more easily.':', its field '+(b<0?'leaning south':'pointing north')+' ('+b.toFixed(1)+' nT).'; } else s+='.'; }
+    if(pk.kp>=5) s+=' NOAA forecasts a '+kword(pk.kp)+' around '+DAY(pk.t)+' '+HM(pk.t)+' (kp '+pk.kp.toFixed(1)+'). some traders watch forecast storms for nervier markets.';
+    else s+=' no storm in NOAA\'s three-day forecast (peak kp '+pk.kp.toFixed(1)+(pk.t?', '+DAY(pk.t)+' '+HM(pk.t):'')+').';
+    return s;
+  }
+
+  /* ---------------- small charts: one series each, a readout on hover ---------------- */
+  const charts=[];
+  function chart(cv,drawFn){
+    const c={cv,cx:cv.getContext('2d'),hov:-1,draw:drawFn,pts:[]};
+    const tip=document.getElementById('swTip');
+    const move=e=>{ const r=cv.getBoundingClientRect(), x=e.clientX-r.left; let best=-1, bd=1e9;
+      c.pts.forEach((p,i)=>{ const d=Math.abs(p.x-x); if(d<bd){ bd=d; best=i; } });
+      c.hov=bd<24?best:-1; paintOne(c);
+      if(c.hov>=0){ const p=c.pts[c.hov], br=document.getElementById('swBody').getBoundingClientRect();
+        tip.textContent=p.label; tip.style.left=(r.left-br.left+p.x)+'px'; tip.style.top=(r.top-br.top+document.getElementById('swBody').scrollTop+p.y-8)+'px'; tip.classList.add('on'); }
+      else tip.classList.remove('on'); };
+    cv.addEventListener('mousemove',move); cv.addEventListener('mouseleave',()=>{ c.hov=-1; paintOne(c); tip.classList.remove('on'); });
+    charts.push(c); return c;
+  }
+  function paintOne(c){
+    const cv=c.cv, dpr=Math.min(2,devicePixelRatio||1), W=cv.clientWidth, H=cv.clientHeight; if(!W) return;
+    if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
+    const x=c.cx; x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,W,H); c.pts=[]; c.draw(x,W,H,c);
+  }
+  const INK='rgba(233,239,247,', GRID='rgba(255,255,255,.08)';
+  const lbl=(x,t,px,py,al)=>{ x.font='300 7px Kanit, sans-serif'; x.fillStyle=INK+'.42)'; x.textAlign=al||'left'; x.fillText(t,px,py); };
+  const rr=(x,a,b,w,h,r)=>{ r=Math.min(r,w/2,h); x.beginPath(); x.moveTo(a,b+h); x.lineTo(a,b+r); x.quadraticCurveTo(a,b,a+r,b); x.lineTo(a+w-r,b); x.quadraticCurveTo(a+w,b,a+w,b+r); x.lineTo(a+w,b+h); x.closePath(); };
+  const KC={q:'91,240,154',a:'255,200,100',s:'255,90,110'};
+  /* Kp, the past two days and NOAA's next three, in 3-hour bars; the forecast fainter, outlined; a dashed line at storm (5) */
+  function drawKp(x,W,H,c){
+    const d=SW.d; if(!d) return; const now=Date.now(), rows=d.fc.filter(r=>r.t>now-48*36e5);
+    if(SW.sim.kp!=null){ const i=rows.findIndex(r=>r.t>now)-1; if(i>=0) rows[i]=Object.assign({},rows[i],{kp:SW.sim.kp}); }
+    const top=6, bot=H-12, n=rows.length, bw=(W-16)/n, Y=k=>bot-(k/9)*(bot-top);
+    x.strokeStyle=GRID; x.lineWidth=1; x.beginPath(); x.moveTo(0,bot+0.5); x.lineTo(W-16,bot+0.5); x.stroke();
+    x.setLineDash([2,3]); x.strokeStyle='rgba(255,90,110,.35)'; x.beginPath(); x.moveTo(0,Y(5)); x.lineTo(W-16,Y(5)); x.stroke(); x.setLineDash([]);
+    [5,6,7,8,9].forEach((k,i)=>lbl(x,'G'+(i+1),W-14,Y(k)+2.5)); lbl(x,'0',W-14,bot);
+    let lastDay='';
+    rows.forEach((r,i)=>{ const k=kcls(r.kp), a=r.pred?0.32:0.78, bx=i*bw+1, h=Math.max(1.5,bot-Y(r.kp));
+      rr(x,bx,bot-h,bw-2,h,2); x.fillStyle='rgba('+KC[k]+','+(c.hov===i?Math.min(1,a+0.2):a)+')'; x.fill();
+      if(r.pred){ x.strokeStyle='rgba('+KC[k]+',.55)'; x.lineWidth=0.8; x.stroke(); }
+      const dl=DAY(r.t); if(dl!==lastDay&&new Date(r.t).getHours()<3){ lastDay=dl; lbl(x,dl.toUpperCase(),bx,H-2); }
+      c.pts.push({x:bx+bw/2,y:bot-h,label:DAY(r.t).toUpperCase()+' '+HM(r.t)+' · KP '+r.kp.toFixed(2)+(gOf(r.kp)?' (G'+gOf(r.kp)+')':'')+' · '+(r.pred?'forecast':'observed')}); });
+    /* now */
+    const ni=rows.findIndex(r=>r.t>now); if(ni>0){ const nx=ni*bw; x.strokeStyle=INK+'.5)'; x.lineWidth=1; x.beginPath(); x.moveTo(nx,top-2); x.lineTo(nx,bot); x.stroke(); lbl(x,'NOW',nx+3,top+4); }
+  }
+  /* a line over the last day, with a soft fill and a breathing point at now */
+  function line(x,W,H,c,h,lo,hi,col,fmt,guides,logy){
+    if(!h||h.length<2) return; const t0=h[0].t, t1=h[h.length-1].t, top=5, bot=H-12;
+    const f=v=>logy?Math.log10(v):v, X=t=>(t-t0)/(t1-t0)*(W-22), Y=v=>bot-(f(v)-lo)/(hi-lo)*(bot-top);
+    guides.forEach(([v,t])=>{ x.strokeStyle=GRID; x.lineWidth=1; x.beginPath(); x.moveTo(0,Y(v)); x.lineTo(W-22,Y(v)); x.stroke(); lbl(x,t,W-19,Y(v)+2.5); });
+    const g=x.createLinearGradient(0,top,0,bot); g.addColorStop(0,'rgba('+col+',.18)'); g.addColorStop(1,'rgba('+col+',0)');
+    x.beginPath(); h.forEach((p,i)=>i?x.lineTo(X(p.t),Y(p.v)):x.moveTo(X(p.t),Y(p.v))); x.lineTo(X(t1),bot); x.lineTo(0,bot); x.closePath(); x.fillStyle=g; x.fill();
+    x.beginPath(); h.forEach((p,i)=>i?x.lineTo(X(p.t),Y(p.v)):x.moveTo(X(p.t),Y(p.v))); x.strokeStyle='rgba('+col+',.85)'; x.lineWidth=1.3; x.lineJoin='round'; x.stroke();
+    lbl(x,'24H AGO',0,H-2); lbl(x,'NOW',W-22,H-2,'right');
+    h.forEach(p=>c.pts.push({x:X(p.t),y:Y(p.v),label:HM(p.t)+' · '+fmt(p.v)}));
+    const q=c.hov>=0?c.pts[c.hov]:{x:X(t1),y:Y(h[h.length-1].v)};
+    if(c.hov>=0){ x.strokeStyle=INK+'.25)'; x.beginPath(); x.moveTo(q.x,top); x.lineTo(q.x,bot); x.stroke(); }
+    const b=0.5+0.5*Math.sin(performance.now()/650);
+    x.fillStyle='rgba('+col+','+(0.12+0.16*b).toFixed(3)+')'; x.beginPath(); x.arc(q.x,q.y,3.5+2.5*b,0,6.2832); x.fill();
+    x.fillStyle='rgb('+col+')'; x.beginPath(); x.arc(q.x,q.y,1.8,0,6.2832); x.fill();
+  }
+  function drawWind(x,W,H,c){ const w=SW.d&&SW.d.wind; if(!w) return; const vs=w.h.map(p=>p.v);
+    line(x,W,H,c,w.h,Math.min(280,...vs)-10,Math.max(720,...vs)+10,'143,216,255',v=>Math.round(v)+' km/s',[[400,'400'],[600,'600']]); }
+  function drawX(x,W,H,c){ const h=SW.d&&SW.d.xr; if(!h) return;
+    line(x,W,H,c,h,-8.3,-3.6,'255,217,138',xcls,[[1e-7,'B'],[1e-6,'C'],[1e-5,'M'],[1e-4,'X']],true); }
+
+  /* ---------------- the module ---------------- */
+  const Panel=(()=>{
+    const slot=document.getElementById('swSlot'), mod=document.getElementById('swMod'), body=document.getElementById('swBody'), lvl=document.getElementById('swLvl');
+    try{ slot.classList.add('neon'); slot.insertAdjacentHTML('beforeend',NEON); }catch(e){}
+    const SUN='<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>';
+    body.innerHTML='<div class="sw-tip" id="swTip"></div><div id="swMain"></div>'+
+      '<div class="sw-blk"><p class="wx-sh"><span>geomagnetic · kp / g</span><span>past 2 days · next 3</span></p><canvas class="sw-cv tall" id="swKp"></canvas>'+
+        '<p class="wx-sc">faint bars are NOAA\'s forecast · dashed line: storm level (G1, kp 5)</p></div>'+
+      '<div class="sw-blk"><p class="wx-sh"><span>solar wind</span><span>last 24 hours</span></p><p class="wx-sv" id="swWv"></p><canvas class="sw-cv" id="swW"></canvas></div>'+
+      '<div class="sw-blk"><p class="wx-sh"><span>x-rays from the sun</span><span>last 24 hours</span></p><p class="wx-sv" id="swXv"></p><canvas class="sw-cv" id="swX"></canvas>'+
+        '<p class="wx-sc">flare classes, weakest to strongest: B, C, M, X</p></div>'+
+      '<div class="sw-sc" id="swSc"></div>'+
+      '<p class="sw-src">space weather data from <a href="https://www.swpc.noaa.gov" target="_blank" rel="noopener">'+SUN+'NOAA SWPC</a></p>';
+    const main=document.getElementById('swMain');
+    const cK=chart(document.getElementById('swKp'),drawKp), cW=chart(document.getElementById('swW'),drawWind), cX=chart(document.getElementById('swX'),drawX);
+    let open=false, raf=0, last=0;
+    function loop(now){ raf=0; if(!open) return; if(now-last>50){ last=now; [cW,cX].forEach(paintOne); } raf=requestAnimationFrame(loop); }
+    function paint(){
+      const d=SW.d, kp=SW.kp();
+      if(!d){ main.innerHTML='<p class="wx-say">'+(SW.err?'NOAA did not answer ('+SW.err+'). trying again in a minute…':'listening for the sun…')+'</p>'; return; }
+      lvl.textContent=kshort(kp); lvl.className=kcls(kp);
+      const ago=Math.max(0,Math.round((Date.now()-d.at)/60000));
+      const g=gOf(kp);
+      main.innerHTML='<p class="wx-now">'+(g?'G'+g+'<i class="s">'+GN[g]+' storm · kp '+kp.toFixed(1)+'</i>':'KP '+kp.toFixed(1)+'<i class="'+kcls(kp)+'">'+kword(kp)+'</i>')+'</p>'+
+        '<p class="wx-at">'+(SW.sim.kp!=null?'lab · simulated':'read '+(ago<1?'just now':ago+' min ago')+' · every minute')+'</p>'+
+        '<p class="wx-say">'+says(d,kp)+'</p>';
+      const v=SW.wind(), b=d.bz&&d.bz.v;
+      document.getElementById('swWv').innerHTML='<b>'+Math.round(v)+'</b>km/s<i>'+wword(v)+(b!=null?' · bz '+b.toFixed(1)+' nT '+(b<=-5?'south':b<0?'leaning south':'north'):'')+'</i>';
+      document.getElementById('swXv').innerHTML='<b>'+(d.xNow||'—')+'</b>now<i>'+(d.flare?'last flare '+d.flare.c+' at '+HM(d.flare.t):'')+'</i>';
+      const sc=d.scales; document.getElementById('swSc').innerHTML='<span>noaa scales</span><span><b>G'+(sc.G||0)+'</b> storms</span><span><b>S'+(sc.S||0)+'</b> radiation</span><span><b>R'+(sc.R||0)+'</b> radio</span>';
+      if(open) charts.forEach(paintOne);
+    }
+    function set(v){
+      open=v;
+      if(v){ const wm=document.getElementById('wxMod'); if(wm&&!wm.classList.contains('hid')) document.getElementById('wxHide').click(); }
+      slot.classList.toggle('hid',!v); mod.classList.toggle('hid',!v); mod.setAttribute('aria-hidden',v?'false':'true');
+      if(v){ paint(); if(!raf) raf=requestAnimationFrame(loop); }
+    }
+    document.getElementById('swHide').addEventListener('click',()=>set(false));
+    document.getElementById('nav').addEventListener('click',e=>{ if(!e.target.closest) return;
+      if(e.target.closest('.sw')) set(!open); else if(e.target.closest('.wx')&&open) set(false); });
+    return {paint,set,get open(){ return open; }};
+  })();
+
+  /* ---------------- the bearings: the market's row, then the space weather's ---------------- */
+  const ICON='<svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="1.8"/><path d="M5 .8v1.3M5 7.9v1.3M.8 5h1.3M7.9 5h1.3M2 2l.9.9M7.1 7.1l.9.9M2 8l.9-.9M7.1 2.9l.9-.9"/></svg>';
+  const wait=setInterval(()=>{
+    if(!window.RH_WX_ROW||!window.RH_FLASH) return; clearInterval(wait);
+    const base=window.RH_WX_ROW;
+    window.RH_WX_ROW=()=>{
+      const kp=SW.kp(), tip=' title="live space weather: Earth\'s magnetic field and the sun, from NOAA. open the report"';
+      const v=kp==null?'<u>— · LISTENING</u>':'<b>'+kshort(kp).toUpperCase()+'</b><u class="'+kcls(kp)+'">KP '+kp.toFixed(1)+'</u>';
+      return base()+'<div class="nr sw"><span class="nk"'+tip+'>'+ICON+'live space weather</span><span class="nv"'+tip+'>'+v+'</span></div>';
+    };
+    /* ---------------- the lab's own buttons (weather-lab.html only) ---------------- */
+    if(!window.RH_WX_LAB) return;
+    const host=document.getElementById('wxLab'), F=window.RH_FLASH, el=document.createElement('div'); el.id='swLab';
+    el.innerHTML='<b>storm flashes · trial</b><p style="margin:2px 0 6px;font-size:8px;letter-spacing:.12em;color:var(--dim)">they come on their own when the market is volatile AND kp is 4 or more: try volatile ↓ + sim kp 6</p>'+
+      '<div class="wl-r"><button data-b="s">flash</button><button data-b="n">near flash</button><button data-b="fa">far flash</button><button data-b="o">flashes off</button></div>'+
+      '<label>sim kp <span id="slK">live</span><input id="slKp" type="range" min="-0.5" max="9" step="0.1" value="-0.5"></label>'+
+      '<div class="wl-r"><button data-b="live">back to live noaa</button></div>';
+    host.appendChild(el);
+    const q=s=>el.querySelector(s);
+    q('[data-b="s"]').onclick=()=>F.fire();
+    q('[data-b="n"]').onclick=()=>F.fire(1);
+    q('[data-b="fa"]').onclick=()=>F.fire(0.05);
+    q('[data-b="o"]').onclick=e=>{ F.off=!F.off; e.currentTarget.classList.toggle('on',F.off); };
+    const kI=q('#slKp');
+    kI.oninput=()=>{ const v=+kI.value; SW.sim.kp=v<0?null:v; q('#slK').textContent=v<0?'live':v.toFixed(1); Panel.paint(); };
+    q('[data-b="live"]').onclick=()=>{ SW.sim.kp=null; kI.value=-0.5; q('#slK').textContent='live'; Panel.paint(); };
+  },300);
+  /* live, the reading comes with the comms; opened locally, straight from NOAA */
+  const live=(()=>{ const m=document.querySelector('meta[name="rhooms-live"]'); return m&&m.content==='1'&&/^https?:$/.test(location.protocol); })();
+  if(!live){ read(); setInterval(read,60*1000); }
 })();
 </script>
 </html>

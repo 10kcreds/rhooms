@@ -9,6 +9,11 @@ ticks, clicks, pings and drones are there to make it feel like floating in space
 and fine-tune it all with the built-in sound mixer. My background in music shaped it: it's a tool made to my own
 taste, with my soul in it.
 
+I'm also a trader, so rhooms doubles as a quick market read that I can watch and listen to. Its visuals and sound
+cues carry price moves and liquidation cascades (from CoinGecko), Solana's transactions per second (from the chain
+itself) and even space weather (from NOAA's Space Weather Prediction Center), so I stay informed without leaving
+my work.
+
 Message other rhooms, explore a vast galaxy, and look back on how far you've travelled.
 
 Built for people who love the solitude of working alone, without feeling alone.
@@ -49,30 +54,37 @@ Rhooms runs in your browser with nothing to install: deliberately light and mini
 - **Set your working ambience** with the sound module. The rest of the ambience sets itself: the sky, the light
   and some of the sound follow the crypto market and the Solana blockchain (see below).
 
-## A living ambience: the market and the chain
+## A living ambience: the market, the chain and the sun
 
 Working in web3 means I need to know where the market is at all times, without it pulling me away from my work. A
 chart in another tab breaks focus; ignoring the market isn't an option either. So the rhoom does the watching. Its
-ambience is alive, powered by the crypto market and the Solana blockchain, and it translates their activity into a
-canvas of light and sound. A calm sky means a calm market. When something big happens, you see it from the corner of
+ambience is alive, powered by the crypto market, the Solana blockchain and real space weather, and it translates
+their activity into a canvas of light and sound. A calm sky means a calm market. When something big happens, you see it from the corner of
 your eye, or hear it from another tab, and you stay in tune without ever looking at a candle.
 
 Everything that reacts:
 
 | | What you see and hear | What drives it |
 |---|---|---|
-| **Space weather** | The galaxy's colours follow the market. Calm navy when prices are steady; green, blue and violet auroras as the market rises; red, with the galaxy darkening, as it falls. | BTC, ETH and SOL prices (CoinGecko), read every 5 minutes |
-| **Live conditions** | The readout in the corner (`LIVE CONDITIONS STORM ↓`) opens a short report: the market's state in plain words, BTC, ETH and SOL with their moves, and the total market cap. Below it, Solana's transactions per second right now against its usual, with the last six hours drawn as a line. | The same reading, and the Solana pulse |
+| **Market weather** | The galaxy's colours follow the market. Calm navy when prices are steady; green, blue and violet auroras as the market rises; red, with the galaxy darkening, as it falls. | BTC, ETH and SOL prices (CoinGecko), read every 5 minutes |
+| **Live market conditions** | The readout in the corner (`LIVE MARKET CONDITIONS VOLATILE ↓`) opens a short report: the market's state in plain words, BTC, ETH and SOL with their moves, and the total market cap. Below it, Solana's transactions per second right now against its usual, with the last six hours drawn as a line. | The same reading, and the Solana pulse |
 | **Market pings** | Big BTC, ETH and SOL trades fly into the rhoom as lights and soft tones: green for a buy, red for a sell, bigger trades brighter and longer. Each is typed into a short list in the corner with its size and how long ago it happened. | On-chain trades (CoinGecko), read every minute |
 | **Cascades** | When leveraged traders are wiped out, a long run of pings sweeps through the room, a low rumble builds, and the sky breaks into a storm. The line in the corner counts up the dollars wiped. | Open interest across the derivatives market (CoinGecko), every minute |
+| **Live space weather** | A second readout under it (`LIVE SPACE WEATHER QUIET · KP 1.0`, or `G2 STORM · KP 6.3` in a geomagnetic storm) opens a space weather report: the Kp index now in plain words, Kp for the past two days and NOAA's three-day forecast, the solar wind and the sun's X-rays over the last day, and NOAA's storm scales. | NOAA's Space Weather Prediction Center, read every minute |
+| **Storm flashes** | When the market is volatile and Earth's magnetic field is at least active (Kp 4), the aurora flashes from within: silent and intermittent, mostly far and faint, coming more often and closer the stronger the geomagnetic storm. | The market reading and NOAA's Kp, together |
 | **By ear** | With the rhoom in a background tab, the pings and cascades keep playing as sound alone, and the lines are waiting in the corner when you come back. | The same feed |
 | **The Solana pulse** | The stars twinkle faster and harder as Solana gets busier than usual, and in a real burst, waves of light roll across them. | Solana's own transaction counts (the chain's RPC), every minute |
+
+Why space weather? I've followed it for years, and high Kp readings and geomagnetic storms have often lined up with
+volatile markets. Many traders watch the storm forecasts to prepare for unrest. Rhooms shows it beside the market as
+a second reading, so the two can be seen together; it's an insight to watch, not a signal.
 
 The market is mostly flat, with short bursts of madness, so most of the time the rhoom is simply calm. The sky effects
 ease in over a minute or so and rest during a focus trip, so the view stays still while you work; the pings keep
 coming, by light or by ear. One switch in the room module, **market reactive**, turns the pings and the Solana pulse
 off for anyone who would rather not have them. How each one reads its data is set out in
-[How Coingecko API is used](#how-coingecko-api-is-used) and [How Solana is used](#how-solana-is-used).
+[How Coingecko API is used](#how-coingecko-api-is-used), [How Solana is used](#how-solana-is-used) and
+[Live space weather](#live-space-weather).
 
 ## What was built from 1 Dec (for the hackathon)
 
@@ -96,7 +108,7 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
   exactly 1 USDC through Jupiter, then minted. `server/src/pay.js`
 - **Rhoom save**: a minted rhoom's progress (log, room, sound) is kept under its number on the server, so it
   opens with everything on any device once the wallet is connected. `server/src/index.js` (Reaches, `/save/`)
-- **Space weather**: the sky reads the crypto market live from CoinGecko, as ambience and as a quiet
+- **Market weather**: the sky reads the crypto market live from CoinGecko, as ambience and as a quiet
   market report (see below). `server/src/weather.js`, `server/src/index.js` (Reaches, `wx`), `rhooms-room.html`
   (`Wx`, `WxPanel`)
 - **Market pings and cascades** (10 Dec): big BTC, ETH and SOL trades and liquidation cascades, read every minute
@@ -106,11 +118,15 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
 - **The Solana pulse** (11 Dec): the sky's stars follow how busy Solana is, read once a minute from the chain
   itself (see How Solana is used). `server/src/chain.js`, `server/src/index.js` (Comms, `chain`), `kit/voyage.js`
   (`Chain`)
+- **Live space weather** (12 Dec): Earth's magnetic field and the sun from NOAA SWPC, read once a minute and shown
+  beside the market (Kp, the G scale, the forecast, solar wind, X-rays); with a volatile market, a Kp of 4 or more
+  flashes the aurora (see Live space weather). `server/src/spacewx.js`, `server/src/index.js` (Comms, `space`),
+  `rhooms-room.html` (`Flash`, `RH_SW`, `#swMod`)
 - **Coming next, not in this submission:** your Solana NFT collections shown inside your rhoom.
 
 ## How Coingecko API is used
 
-CoinGecko does three jobs in rhooms. It decides how a rhoom can be paid for, it sets the space weather of the galaxy
+CoinGecko does three jobs in rhooms. It decides how a rhoom can be paid for, it sets the market weather of the galaxy
 around you while you work, and it sends the market's big moments into your rhoom as light and sound.
 
 ### 1. Paying for a rhoom with any token
@@ -127,12 +143,12 @@ around you while you work, and it sends the market's big moments into your rhoom
   CoinGecko's price for the same dollar, the payment is refused.
 - **SOL at $1.** The SOL price option is set from CoinGecko's SOL price, and `chain/05-price.mjs` keeps it there.
 
-### 2. Space weather: the market, read as sky
+### 2. Market weather: the market, read as sky
 
 Rhooms is built for people who work in web3, and they keep one eye on the market all day. That usually means a
-chart open in another tab, which breaks the focus rhooms is there to protect. Space weather lets the sky do it
+chart open in another tab, which breaks the focus rhooms is there to protect. Market weather lets the sky do it
 instead: the galaxy around your rhoom follows the crypto market, read live from CoinGecko. In the app it is labelled
-LIVE CONDITIONS.
+LIVE MARKET CONDITIONS.
 
 It works on two levels:
 
@@ -140,7 +156,7 @@ It works on two levels:
   the whole sky: green, blue and violet as the market rises; red as it falls, with the galaxy darkening toward
   black. Stars flicker more and shooting stars come more often. Every change eases in over a minute or so, never
   snapping, and the weather rests while you're on a journey, so it only shows at idle and on breaks.
-- **As a market reading.** The readout in the bottom-left corner says, for example, `LIVE CONDITIONS STORM ↓`, with
+- **As a market reading.** The readout in the bottom-left corner says, for example, `LIVE MARKET CONDITIONS VOLATILE ↓`, with
   the arrow green when the market is rising and red when it is falling. Clicking it
   opens a short report: the state in plain words ("markets are volatile right now, and falling…"), the hour, four
   hours and day for the market as a whole, BTC, ETH and SOL with price and 1h / 24h change, and the total crypto
@@ -189,7 +205,7 @@ a trading signal.
    |---|---|---|
    | calm | below 0.34 | ordinary swings, and less than about 1.2% in an hour |
    | restless | 0.34 to 0.67 | about 1.2% in an hour, or swings twice their usual size |
-   | storm | 0.67 and above | about 2.7% in an hour, or swings 2.75 times their usual size |
+   | volatile | 0.67 and above | about 2.7% in an hour, or swings 2.75 times their usual size |
 
 The room turns mood and energy into sky. Aurora strength rises with energy, starting a little before "restless"
 (energy 0.22), so the sky hints at activity before the label changes. Mood picks the colours and how far the
@@ -208,9 +224,9 @@ the weather report.
 
 ### 3. Market pings: big trades and cascades
 
-The space weather moves slowly, over minutes and hours. The market's sharp moments come into the room as they happen.
+The market weather moves slowly, over minutes and hours. The market's sharp moments come into the room as they happen.
 A big buy of BTC, ETH or SOL flies into your rhoom as a strong green light, its note gliding up; a big sell comes in
-red, its note gliding down. Each one is typed into a short list above the LIVE CONDITIONS readout: `BUY ▲ $250K BTC 40S
+red, its note gliding down. Each one is typed into a short list above the LIVE MARKET CONDITIONS readout: `BUY ▲ $250K BTC 40S
 AGO`. The list keeps five lines at full strength, fades the next three and lets the rest go. The bigger the trade,
 the bigger the light and the deeper the sound. Pings come on journeys too, and the room's own random pings keep
 playing alongside in other colours, so the two are easy to tell apart.
@@ -228,7 +244,7 @@ out as the price runs up). The dollar figure counts up as the pings land: it is 
 market in that hour (open interest is in dollars, so a 2.1% fall on $35B is about $750M).
 
 Some people find this distracting, so the room module has a **market reactive** switch (on by default). It turns off
-pings and cascades; the slow space weather in the sky stays.
+pings and cascades; the slow market weather in the sky stays.
 
 #### What it reads
 
@@ -277,7 +293,7 @@ called when, for one coin:
 
 Price down means longs liquidated (`CASCADE ▼`, red); price up means shorts (`SQUEEZE ▲`, green). That coin then
 rests for 3 hours. The hour's price move comes from the minute-by-minute prices the server keeps, or from the
-space weather reading until it has an hour of them. Every minute's open interest is logged for two weeks, with each
+market weather reading until it has an hour of them. Every minute's open interest is logged for two weeks, with each
 cascade called, at [`/market`](https://rhooms.rhooms-server.workers.dev/market), so the line can be tuned on real data.
 
 #### One feed for everyone
@@ -285,7 +301,7 @@ cascade called, at [`/market`](https://rhooms.rhooms-server.workers.dev/market),
 Rooms never call CoinGecko for this either. The Durable Object that runs the global comms, which every open rhoom
 is already connected to, reads the market once a minute and sends what it found to every rhoom over that
 connection. It only reads while at least one rhoom is open. That is 5 calls a minute, at most about 223,000 a
-month, plus the space weather's 35,000: under 260,000 of the plan's 500,000, however many rhooms are open. On
+month, plus the market weather's 35,000: under 260,000 of the plan's 500,000, however many rhooms are open. On
 CoinGecko's free Demo plan (10,000 a month), it would read once every 30 minutes from one source, without cascades.
 
 ## How Solana is used
@@ -318,7 +334,7 @@ web3 already have a Solana wallet.
   it gets. Solana is mostly flat with short bursts of madness, so most of the time the sky is calm, and when it
   isn't, you can see it from the corner of your eye. Measuring against the last six hours means it follows the time
   of day and Solana's own growth (from about 800 transactions a second in early 2024 to about 1,800 in late 2026)
-  without any tuning. It eases over a minute and a half, rests during a focus trip like the space weather, and
+  without any tuning. It eases over a minute and a half, rests during a focus trip like the market weather, and
   turns off with the room module's market reactive switch. One standard RPC call a minute, shared by every rhoom,
   so at most about 43,000 a month. `server/src/chain.js`, `kit/voyage.js` (`Chain`); readings logged at
   [`/market`](https://rhooms.rhooms-server.workers.dev/market) (`chain`).
@@ -330,6 +346,55 @@ On-chain (mainnet):
 | Collection | [`Ed7Zk4rB5hdna5sYVEXyXqDsxuPJpq1XW9b3cgRTVYHx`](https://solscan.io/account/Ed7Zk4rB5hdna5sYVEXyXqDsxuPJpq1XW9b3cgRTVYHx) |
 | Candy Machine | [`C4iQzABMF4pZGF5chG4GP4vwQEddtXKhiQgiZG55jN8E`](https://solscan.io/account/C4iQzABMF4pZGF5chG4GP4vwQEddtXKhiQgiZG55jN8E) |
 | Treasury | [`JA89UrtbhWxV9C2vAYunnjxm1CniDwhQnU8ZtrfyJypx`](https://solscan.io/account/JA89UrtbhWxV9C2vAYunnjxm1CniDwhQnU8ZtrfyJypx) |
+
+## Live space weather
+
+Real space weather, read from NOAA's Space Weather Prediction Center (SWPC), which publishes it as open data. It is
+the same data sites like SpaceWeatherLive show. In the app it is labelled LIVE SPACE WEATHER, under the market's
+readout, and every view of it carries "space weather data from NOAA SWPC".
+
+#### What it reads
+
+| Reading | What it is | NOAA feed |
+|---|---|---|
+| **Kp now** | How disturbed Earth's magnetic field is, 0 to 9 | `json/planetary_k_index_1m.json` (1-minute estimate) |
+| **Kp forecast** | The past days in 3-hour steps, and NOAA's forecast for the next three | `products/noaa-planetary-k-index-forecast.json` |
+| **Solar wind** | Its speed and the direction of its magnetic field (Bz) over the last day | `json/rtsw/rtsw_wind_1m.json`, `json/rtsw/rtsw_mag_1m.json` |
+| **X-rays** | The sun's X-ray output over the last day, and the latest flare's class | `json/goes/primary/xrays-1-day.json`, `json/goes/primary/xray-flares-latest.json` |
+| **NOAA scales** | Today's G (geomagnetic storm), S (solar radiation) and R (radio blackout) levels | `products/noaa-scales.json` |
+
+#### Kp and the G scale
+
+Below Kp 5 there is no storm: the readout says QUIET (Kp 0 to 3) or ACTIVE (Kp 4). From Kp 5 it leads with NOAA's
+G scale, which comes straight from Kp:
+
+| Kp | NOAA | Readout |
+|---|---|---|
+| 5 | G1, minor storm | `G1 STORM · KP 5.0` |
+| 6 | G2, moderate | `G2 STORM` |
+| 7 | G3, strong | `G3 STORM` |
+| 8 to 9- | G4, severe | `G4 STORM` |
+| 9 | G5, extreme | `G5 STORM` |
+
+"Storm" is kept for space weather; the market's top level reads VOLATILE, so the two are never confused.
+
+#### Storm flashes
+
+The flashes need both readings at once: a **volatile** market and Earth's field at least **active** (Kp 4). A
+calm or restless market gets none, whatever the Kp; a quiet field gets none, however wild the market. Kp sets how
+much:
+
+| Kp | Flashes, on average |
+|---|---|
+| 4 (active) | about 2 a minute, mostly far and faint, with long lulls |
+| 5 (G1) | about 3 a minute |
+| 6 (G2) | about 5 a minute |
+| 7 (G3) | about 8 a minute |
+| 8 (G4) | about 16 a minute, more of them close and bright |
+
+They come in short spells, sometimes two or three close together, then nothing for a while: never a steady beat.
+Each one lights the aurora from within, in its own colours, and fades. They're silent, and like the rest of the sky
+they rest while you're on a journey.
 
 ## Setup
 
@@ -353,7 +418,7 @@ with no keys at all. Each key in `.dev.vars` switches on more:
 |---|---|
 | `AUTH_SECRET` | wallet sign-in (any long random string, e.g. `openssl rand -hex 32`) |
 | `SOLANA_RPC` | minting, rhoom ownership checks, rhoom save, the Solana pulse (a Solana RPC with DAS, e.g. Helius) |
-| `COINGECKO_KEY` | space weather, market pings and paying with any token (a paid CoinGecko API key: the code uses `pro-api.coingecko.com`) |
+| `COINGECKO_KEY` | market weather, market pings and paying with any token (a paid CoinGecko API key: the code uses `pro-api.coingecko.com`) |
 
 `server/wrangler.jsonc` points at the live mainnet collection and Candy Machine (public addresses), so a mint made
 from a local copy is a real $1 mint into the rhooms collection, paid to its treasury.
@@ -363,6 +428,7 @@ from a local copy is a real $1 mint into the rhooms collection, paid to its trea
 - **Built by** [@defikid](https://x.com/defikid)
 - **Powered by** [Solana](https://solana.com)
 - **Data by** [CoinGecko](https://www.coingecko.com/en/api)
+- **Space weather data from** the [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov) (SWPC)
 - **Built on** [three.js](https://threejs.org)
 - Also built with [Metaplex Core](https://developers.metaplex.com/core) and Core Candy Machine,
   [Jupiter](https://jup.ag) for swaps, [Helius](https://helius.dev) for Solana RPC,
@@ -373,7 +439,10 @@ CoinGecko is credited wherever its data appears in the app:
 
 - **The credits** on the opening screen and in the "what is rhooms?" card: "data by CoinGecko", with its logo.
 - **Paying with any token**: "prices and checks · data by CoinGecko".
-- **The space weather report** (LIVE CONDITIONS in the app): "market price data powered by CoinGecko".
+- **The market weather report** (LIVE MARKET CONDITIONS in the app): "market price data powered by CoinGecko".
+
+NOAA SWPC is credited at the foot of the space weather report (LIVE SPACE WEATHER in the app): "space weather data
+from NOAA SWPC", linking to swpc.noaa.gov.
 
 ## Rights
 
