@@ -1370,8 +1370,6 @@ body.asleep *{animation-play-state:paused!important}
       <div class="rbody">
         <p class="rlbl">shape</p>
         <div class="seg" id="rShape"></div>
-        <p class="rlbl">walls</p>
-        <div class="seg" id="rStep"></div>
         <p class="rlbl">tone</p>
         <div class="seg" id="rTone"></div>
         <p class="rlbl">colour</p>
@@ -6820,7 +6818,7 @@ function boot(THREE){
   }
 
   /* --- the void --- */
-  const starU={uTime:{value:0},uScale:{value:600},uZ:{value:1},uWx:{value:0},map:{value:GLOW}};
+  const starU={uTime:{value:0},uScale:{value:600},uZ:{value:1},map:{value:GLOW}};
   /* space weather's hold on the sky (11 Dec): energy 0..1, mood -1..1, both already eased; 0 when it's off */
   const SKYWX={e:0,m:0};
   /* The far stars. Each is a tiny hot core in a faint halo of its own colour, after
@@ -6858,15 +6856,14 @@ function boot(THREE){
       uniforms:starU,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
       vertexShader:`
         attribute vec3 tint; attribute float phase; attribute float speed; attribute float psize; attribute float depth; attribute float pulse;
-        uniform float uTime; uniform float uScale; uniform float uZ; uniform float uWx;
+        uniform float uTime; uniform float uScale; uniform float uZ;
         varying vec3 vCore; varying vec3 vHalo; varying float vH; varying float vCR;
         void main(){
           float drift = 1.0, swell = 0.0;
-          /* space weather: a restless market wakes more of the far stars, and they swell sooner */
+          /* 11 Dec: space weather no longer stirs these stars (they are hidden in the default sky; the visible stars are Solana's) */
           float sp = speed;
-          if(sp == 0.0 && fract(phase * 7.13) < uWx * 0.45) sp = (0.3 + 1.1 * uWx) * (0.5 + 0.5 * fract(phase * 3.7));
           if(sp > 0.0){
-            drift = (0.82 - 0.12 * uWx) + (0.18 + 0.12 * uWx) * sin(uTime * sp * 2.3 + phase * 3.0);
+            drift = 0.82 + 0.18 * sin(uTime * sp * 2.3 + phase * 3.0);
             swell = pow(0.5 + 0.5 * sin(uTime * sp + phase), 7.0);
           }
           float breath = 0.0;
@@ -7026,7 +7023,7 @@ function boot(THREE){
       st.cur.m+=(wm-st.cur.m)*k; st.cur.e+=(we-st.cur.e)*k;
       st.act+=((trip?0:1)-st.act)*(1-Math.exp(-dt/8));
       const E=st.cur.e*st.act, M=st.cur.m*st.act;
-      SKYWX.e=E; SKYWX.m=M; starU.uWx.value=E;
+      SKYWX.e=E; SKYWX.m=M;
       /* activity: nothing while calm; from restless up it builds. Direction picks the palette and the galaxy's depth */
       const act=Math.pow(Math.max(0,(E-0.22)/0.78),1.25), up=Math.max(0,M), dn=Math.max(0,-M);
       const U=Math.min(1,up*1.4), D=Math.min(1,dn*1.4);
@@ -7162,6 +7159,7 @@ function boot(THREE){
     if(!c){ try{ c=decodeCfg(localStorage.getItem('rhooms-room')); }catch(e){} }
     c=c||JSON.parse(JSON.stringify(STD));
     c.grow=0;   /* 8 Dec: bare only for now; the growth dial comes back later */
+    c.step=2;   /* 11 Dec: open walls for everyone; the walls dial is gone */
     return c;
   })();
   function saveCfg(){
@@ -7214,6 +7212,86 @@ function boot(THREE){
     for(let i=0;i<n;i++){ const t=(i+0.5)/n*TAU; out.push([rc*Math.sin(t),rc*Math.cos(t)]); }
     return out;
   }
+  /* ---------- the soft shell (11 Dec, from room-lab.html) ----------
+     The room's outline with its corners rounded (SOFTSH.rad); floor and plinth edges bevelled so a line of light runs
+     along them; rails and posts are round tubes of one thickness, meeting in a round joint at every corner, so
+     nothing pokes through anything; posts narrow a touch as they rise. V and PAN stay the sharp polygon (grow.js,
+     the room's other readers); the edge light rides the rounded outline (SHELL). */
+  const SOFTSH={rad:0.30,bevel:0.045,rr:0.021,taper:0.82};
+  let SHELL=null;
+  function softOutline(){
+    const n=V.length, pts=[], mid=[], C=[];
+    for(let i=0;i<n;i++){
+      const P=V[(i-1+n)%n], Q=V[i], S=V[(i+1)%n];
+      const li=Math.hypot(Q[0]-P[0],Q[1]-P[1]), lo=Math.hypot(S[0]-Q[0],S[1]-Q[1]);
+      const r=Math.min(SOFTSH.rad,0.45*Math.min(li,lo));
+      C.push({Q,A:[Q[0]-(Q[0]-P[0])/li*r,Q[1]-(Q[1]-P[1])/li*r],B:[Q[0]+(S[0]-Q[0])/lo*r,Q[1]+(S[1]-Q[1])/lo*r]});
+    }
+    const CS=10, SS=28;
+    for(let i=0;i<n;i++){
+      const c=C[i], e=C[(i+1)%n];
+      for(let k=0;k<=CS;k++){ const t=k/CS, a=(1-t)*(1-t), b=2*(1-t)*t, d=t*t;
+        if(k===CS/2) mid.push(pts.length);
+        pts.push([a*c.A[0]+b*c.Q[0]+d*c.B[0], a*c.A[1]+b*c.Q[1]+d*c.B[1]]); }
+      for(let k=1;k<SS;k++){ const t=k/SS; pts.push([c.B[0]+(e.A[0]-c.B[0])*t, c.B[1]+(e.A[1]-c.B[1])*t]); }
+    }
+    return {pts,mid};
+  }
+  function buildSoft(open){
+    const O=softOutline(), pts=O.pts, N=pts.length, RR=SOFTSH.rr, JR=RR*1.18;
+    SHELL=O;
+    /* a slab on the outline, its edges bevelled: k scales the outline, the bevel grows it back out */
+    const slab=(k,depth,top,bv,mat)=>{
+      const b=Math.min(bv,depth*0.45);
+      const sh=new THREE.Shape(pts.map(([x,z])=>{ const l=Math.hypot(x,z)||1, f=k*(1-b/(l*k));
+        return new THREE.Vector2(x*f,-z*f); }));
+      const g=new THREE.ExtrudeGeometry(sh,{depth:Math.max(0.002,depth-2*b),bevelEnabled:b>0.001,
+        bevelThickness:b,bevelSize:b,bevelSegments:5,curveSegments:4});
+      g.rotateX(-Math.PI/2);
+      const m=new THREE.Mesh(g,mat); m.position.y=top-depth+b; shellG.add(m); return m;
+    };
+    const joint=(x,y,z)=>{ const j=new THREE.Mesh(new THREE.SphereGeometry(JR,20,14),seamMat); j.position.set(x,y,z); shellG.add(j); };
+    slab(1,0.3,0,SOFTSH.bevel,floorMat).receiveShadow=true;
+    /* the glass: one pane per side, corner to corner, round the rounded corners */
+    PAN.forEach((q,i)=>{
+      const a=O.mid[i], z=O.mid[(i+1)%V.length], seq=[];
+      for(let j=a;;j=(j+1)%N){ seq.push(pts[j]); if(j===z) break; }
+      let L=0; const acc=[0]; for(let j=1;j<seq.length;j++){ L+=Math.hypot(seq[j][0]-seq[j-1][0],seq[j][1]-seq[j-1][1]); acc.push(L); }
+      const pos=[], uv=[], idx=[];
+      seq.forEach(([x,zz],j)=>{ pos.push(x,0,zz, x,q.h,zz); uv.push(acc[j]/L,0, acc[j]/L,1);
+        if(j){ const b=(j-1)*2; idx.push(b,b+2,b+1, b+1,b+2,b+3); } });
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      g.setIndex(idx); g.computeVertexNormals();
+      const wm=shellMat.clone(); wm.userData.own=true;
+      if(open) wm.alphaMap=fadeTex;
+      const w=new THREE.Mesh(g,wm); w.renderOrder=10;
+      w.userData.n=new THREE.Vector3(q.nx,0,q.nz); w.userData.base=0.22;
+      walls.push(w); shellG.add(w);
+      if(!open){
+        const c=new THREE.CatmullRomCurve3(seq.map(([x,zz])=>new THREE.Vector3(x,q.h,zz)));
+        shellG.add(new THREE.Mesh(new THREE.TubeGeometry(c,seq.length*2,RR,12,false),seamMat));
+      }
+    });
+    /* the rail along the floor's edge: one round tube all the way round */
+    const ring=new THREE.CatmullRomCurve3(pts.map(([x,z])=>new THREE.Vector3(x,0.03,z)),true,'centripetal');
+    shellG.add(new THREE.Mesh(new THREE.TubeGeometry(ring,N*2,RR,12,true),seamMat));
+    /* a post at the middle of each rounded corner, rising out of its joint at the rail */
+    PAN.forEach((q,i)=>{
+      const h=Math.max(PAN[(i-1+PAN.length)%PAN.length].h,q.h), p=pts[O.mid[i]];
+      let pm=seamMat;
+      if(open){ pm=seamMat.clone(); pm.userData.own=true; pm.alphaMap=fadeTex;
+        pm.transparent=true; pm.depthWrite=false; fadeSeams.push(pm); }
+      const y0=0.03, ph=h-y0, post=new THREE.Mesh(new THREE.CylinderGeometry(RR*SOFTSH.taper,RR,ph,16,1,true),pm);
+      post.position.set(p[0],y0+ph/2,p[1]); shellG.add(post);
+      joint(p[0],y0,p[1]);
+      if(!open) joint(p[0],h,p[1]);
+    });
+    /* the plinth and the ledge under the floor, on the same outline */
+    slab(0.93,0.26,-0.30,SOFTSH.bevel*1.2,plinthMat).receiveShadow=true;
+    slab(0.955,0.035,-0.30,Math.min(0.012,SOFTSH.bevel*0.3),seamMat);
+  }
   function buildShell(){
     clearG(shellG); walls.length=0; fadeSeams.length=0;
     const open=CFG.step===2;
@@ -7226,45 +7304,7 @@ function boot(THREE){
       const h=CFG.step===1?(Math.abs(nx)>0.9?2.15:Math.abs(nx)>0.4?2.7:H):H;
       return{q,mx,mz,len,nx,nz,h,ry:Math.atan2(nx,nz)};
     });
-    /* the floor takes the same outline, or its corners poke through the shell */
-    const sh=new THREE.Shape(V.map(([x,z])=>new THREE.Vector2(x,-z)));
-    const fg=new THREE.ExtrudeGeometry(sh,{depth:0.3,bevelEnabled:false});
-    fg.rotateX(-Math.PI/2);
-    const fm=new THREE.Mesh(fg,floorMat);
-    fm.position.y=-0.3; fm.receiveShadow=true; shellG.add(fm);
-
-    PAN.forEach(q=>{
-      const wm=shellMat.clone(); wm.userData.own=true;
-      if(open) wm.alphaMap=fadeTex;
-      const w=new THREE.Mesh(new THREE.PlaneGeometry(q.len,q.h),wm);
-      w.position.set(q.mx,q.h/2,q.mz); w.rotation.y=q.ry; w.renderOrder=10;
-      w.userData.n=new THREE.Vector3(q.nx,0,q.nz); w.userData.base=0.22;
-      walls.push(w); shellG.add(w);
-      if(!open){
-        const top=new THREE.Mesh(new THREE.BoxGeometry(q.len+0.085,0.07,0.07),seamMat);
-        top.position.set(q.mx,q.h,q.mz); top.rotation.y=q.ry; shellG.add(top);
-      }
-      const bot=new THREE.Mesh(new THREE.BoxGeometry(q.len+0.085,0.06,0.06),seamMat);
-      bot.position.set(q.mx,0.03,q.mz); bot.rotation.y=q.ry; shellG.add(bot);
-    });
-    PAN.forEach((q,i)=>{               /* a post at each junction, as tall as its neighbours */
-      const h=Math.max(q.h,PAN[(i+1)%PAN.length].h);
-      let pm=seamMat;
-      if(open){ pm=seamMat.clone(); pm.userData.own=true; pm.alphaMap=fadeTex;
-        pm.transparent=true; pm.depthWrite=false; fadeSeams.push(pm); }
-      const post=new THREE.Mesh(new THREE.BoxGeometry(0.085,h,0.085),pm);
-      post.position.set(q.q[0],h/2,q.q[1]); shellG.add(post);
-    });
-    /* the plinth: the room stands on it, so it follows the outline inset */
-    const ins=(k,depth,y,material)=>{
-      const g=new THREE.ExtrudeGeometry(
-        new THREE.Shape(V.map(([x,z])=>new THREE.Vector2(x*k,-z*k))),
-        {depth:depth,bevelEnabled:false});
-      g.rotateX(-Math.PI/2);
-      const m=new THREE.Mesh(g,material); m.position.y=y; shellG.add(m); return m;
-    };
-    ins(0.93,0.26,-0.56,plinthMat).receiveShadow=true;
-    ins(0.955,0.035,-0.335,seamMat);
+    buildSoft(open);
   }
 
   function applyTone(){
@@ -7303,8 +7343,6 @@ function boot(THREE){
     }
     seg('rShape',SHAPES.map(v=>v.k),()=>CFG.shape,
         i=>{ CFG.shape=i; applyCfg('all'); paint(); });
-    seg('rStep',['even','stepped','open'],()=>CFG.step,
-        i=>{ CFG.step=i; applyCfg('all'); paint(); });
     seg('rTone',TONES.map(v=>v.k),()=>CFG.tone,
         i=>{ CFG.tone=i; applyCfg('tone'); paint(); });
     /* market reactive (10 Dec): the pings and cascades come from the market (kit/voyage.js reads RH_MKT_ON).
@@ -7839,6 +7877,13 @@ function boot(THREE){
       const e={a,b,kind,len}; TR.edges.push(e); TR.adj.get(a).push(e); TR.adj.get(b).push(e);
     };
     const open=CFG.step===2;          /* open walls: only the floor ring is solid enough to ride */
+    if(open&&SHELL){                  /* 11 Dec: round the soft shell's rounded corners, not the old sharp ones */
+      const P=SHELL.pts;
+      P.forEach((p,j)=>{ const id='s'+j; TR.pos.set(id,new THREE.Vector3(p[0],TR.yb,p[1])); TR.adj.set(id,[]); });
+      P.forEach((p,j)=>link('s'+j,'s'+((j+1)%P.length),'h'));
+      const e0=TR.edges[Math.floor(Math.random()*TR.edges.length)];
+      TR.e=e0; TR.from=e0.a; TR.to=e0.b; TR.s=0; return;
+    }
     PAN.forEach((q,i)=>{
       const j=(i+1)%n;
       link(node(i,TR.yb),node(j,TR.yb),'h');
