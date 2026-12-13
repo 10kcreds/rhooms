@@ -11,8 +11,8 @@ taste, with my soul in it.
 
 I'm also a trader, so rhooms doubles as a quick market read that I can watch and listen to. Its visuals and sound
 cues carry price moves and liquidation cascades (from CoinGecko), Solana's transactions per second (from the chain
-itself) and even space weather (from NOAA's Space Weather Prediction Center), so I stay informed without leaving
-my work.
+itself), Bitcoin's blocks and fees and Ethereum's gas, and even space weather (from NOAA's Space Weather Prediction
+Center), so I stay informed without leaving my work.
 
 Message other rhooms, explore a vast galaxy, and look back on how far you've travelled.
 
@@ -148,7 +148,8 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
   (mempool.space) and Ethereum's gas (Etherscan), each read once a minute against its own last six hours, like the
   Solana pulse. They are readings only: the market's level stays a read of prices. Each new Bitcoin block also rings
   in every rhoom as one gold ping with its own bell and a line in the corner. `server/src/nets.js`,
-  `server/src/index.js` (Comms, `nets`), `rhooms-room.html` (`WxPanel`)
+  `server/src/index.js` (Comms, `nets`), `kit/voyage.js` (`Pings.block`, `Snd.toll`), `rhooms-room.html`
+  (`WxPanel`, `Market.block`)
 - **Coming next, not in this submission:** your Solana NFT collections shown inside your rhoom.
 
 ## How Coingecko API is used
@@ -476,9 +477,9 @@ CoinGecko is credited wherever its data appears in the app:
 NOAA SWPC is credited at the foot of the space weather report (LIVE SPACE WEATHER in the app): "space weather data
 from NOAA SWPC", linking to swpc.noaa.gov.
 
-The NETWORKS block in the market report names its sources under it, each linked: "solana data via helius rpc ·
-bitcoin data from mempool.space · ethereum: powered by etherscan.io apis" (or "ethereum data from a public node"
-when it is read without the Etherscan key).
+In the market report's NETWORKS block, each network names its source under its own line, linked: "solana data via
+helius rpc", "bitcoin data from mempool.space" and "powered by etherscan.io apis" (or "ethereum data from a public
+node" when it is read without the Etherscan key).
 
 ## Rights
 
