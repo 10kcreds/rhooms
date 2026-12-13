@@ -14,7 +14,33 @@ import { readChain } from "./chain.js";
 import { readSpace } from "./spacewx.js";
 import { readNets, netsView } from "./nets.js";
 
-let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
+let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null, PAGE_HASHES = null;
+
+/* 13 Dec: the content security policy. The page may run only its own scripts: the inline ones, named by their
+   fingerprints (worked out once per deploy, below), and files from this server. Anything slipped in (a script tag,
+   an onerror="...") is refused by the browser, so it can never put a fake transaction in front of a wallet.
+   Report-only until CSP_ENFORCE is "1": the browser lets everything run and tells /csp-report what it would stop */
+async function scriptHashes(text) {
+  const bodies = [...text.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  /* the import map the page writes for three.js (served from here) */
+  const v = /:'(\/vendor\/three-[0-9.]+\/)'/.exec(text);
+  if (v) bodies.push(JSON.stringify({ imports: { three: v[1] + "build/three.module.min.js", "three/addons/": v[1] + "examples/jsm/" } }));
+  const out = [];
+  for (const b of bodies) {
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(b)));
+    let t = ""; d.forEach(x => { t += String.fromCharCode(x); });
+    out.push("'sha256-" + btoa(t) + "'");
+  }
+  return [...new Set(out)].join(" ");
+}
+function guard(env, url) {
+  const ws = (url.protocol === "https:" ? "wss://" : "ws://") + url.host;
+  const csp = ["default-src 'self'", "script-src 'self' " + PAGE_HASHES, "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com", "img-src 'self' data: https:", "connect-src 'self' " + ws, "worker-src 'self'",
+    "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-src 'none'", "frame-ancestors 'none'", "report-uri /csp-report"].join("; ");
+  return { [env.CSP_ENFORCE === "1" ? "content-security-policy" : "content-security-policy-report-only"]: csp,
+    "x-frame-options": "DENY", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
+}
 
 /* 13 Dec audit: a per-visitor limit on the routes that cost something. COST: the ones that spend the paid
    CoinGecko and Solana RPC allowances (paying with any token, the mint, signing in). HOT: the ones that wake a
@@ -23,7 +49,7 @@ let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
 function limited(req, env, url) {
   const p = url.pathname, post = req.method === "POST";
   const cost = p.startsWith("/pay/") || p === "/mint/tx" || p === "/auth/verify" || p === "/auth/refresh";
-  const hot = p === "/market" || p === "/reaches" || p === "/titans" || p.startsWith("/save/") || (p === "/beacons" && post) || /^\/rhoom\/\d+\.json$/.test(p);
+  const hot = p === "/market" || p === "/csp-report" || p === "/reaches" || p === "/titans" || p.startsWith("/save/") || (p === "/beacons" && post) || /^\/rhoom\/\d+\.json$/.test(p);
   const rl = cost ? env.RL_COST : hot ? env.RL_HOT : null;
   if (!rl) return null;
   const ip = req.headers.get("cf-connecting-ip") || "anon";
@@ -43,6 +69,8 @@ export default {
       return Response.redirect(url.origin + "/", 301);
     /* what the market feed has been seeing: open interest by the minute and the cascades it called (for tuning) */
     if (url.pathname === "/market") return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
+    /* what the content security policy stopped (or would have): browsers post here; reading needs the key */
+    if (url.pathname === "/csp-report") return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
     if (url.pathname === "/comms") {
       if (req.headers.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
       return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
@@ -76,8 +104,8 @@ export default {
     }
     /* the page is always checked, but only sent again when it has changed. Its tag is worked out once
        and kept for as long as this copy of the worker lives (a deploy starts a new one) */
-    const h = { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache, no-transform" };
-    if (PAGE_TAG && req.headers.get("if-none-match") === PAGE_TAG) return new Response(null, { status: 304, headers: { ...h, etag: PAGE_TAG } });
+    let h = { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache, no-transform" };
+    if (PAGE_TAG && req.headers.get("if-none-match") === PAGE_TAG) return new Response(null, { status: 304, headers: { ...h, ...guard(env, url), etag: PAGE_TAG } });
     if (!PAGE_TAG) {
       const page = await env.ASSETS.fetch(new Request(url.origin + "/room"));
       /* the page is told it is the real thing, served here, and not a lab or a preview */
@@ -87,9 +115,11 @@ export default {
       /* kept compressed: marked no-transform (or the tag is stripped on the way out), so it is squeezed here instead */
       PAGE_GZ = await new Response(new Response(body).body.pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
       PAGE_RAW = body;
+      PAGE_HASHES = await scriptHashes(text);
       PAGE_TAG = 'W/"' + [...new Uint8Array(d)].slice(0, 10).map(x => x.toString(16).padStart(2, "0")).join("") + '"';
-      if (req.headers.get("if-none-match") === PAGE_TAG) return new Response(null, { status: 304, headers: { ...h, etag: PAGE_TAG } });
+      if (req.headers.get("if-none-match") === PAGE_TAG) return new Response(null, { status: 304, headers: { ...h, ...guard(env, url), etag: PAGE_TAG } });
     }
+    h = { ...h, ...guard(env, url) };
     if (/\bgzip\b/.test(req.headers.get("accept-encoding") || ""))
       return new Response(PAGE_GZ, { encodeBody: "manual", headers: { ...h, etag: PAGE_TAG, "content-encoding": "gzip", vary: "accept-encoding" } });
     return new Response(PAGE_RAW, { headers: { ...h, etag: PAGE_TAG, vary: "accept-encoding" } });
@@ -122,6 +152,7 @@ export class Comms extends DurableObject {
   async fetch(req) {
     const path = new URL(req.url).pathname;
     if (path === "/market") return await this.marketLog();
+    if (path === "/csp-report") return await this.cspReport(req);
     /* from Reaches only (the worker never sends /titan here): a titan's first rhoom, told to everyone */
     if (path === "/titan" && req.method === "POST") {
       try { const m = await req.json(); this.cast({ t: "titan", num: +m.num || 0, name: plain(m.name, 32), title: plain(m.title, 40) }); } catch (e) {}
@@ -246,6 +277,38 @@ export class Comms extends DurableObject {
     if (now - last < 3600e3) return;
     await this.ctx.storage.put(key, now);
     this.sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - 14 * 864e5);
+  }
+  /* 13 Dec: what the browsers' content security policy reports. Kept short: one line per kind of thing stopped
+     (directive, what, where), with a count, at most 80; no addresses or ids of who sent it. Read with ?k= */
+  async cspReport(req) {
+    const st = this.ctx.storage, url = new URL(req.url);
+    if (req.method === "GET") {
+      const k = await this.cspKey();
+      if (!k || url.searchParams.get("k") !== k) return new Response("not found", { status: 404 });
+      return new Response(JSON.stringify((await st.get("csp")) || [], null, 1), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }
+    if (req.method !== "POST") return new Response("no", { status: 405 });
+    let b; try { b = JSON.parse((await req.text()).slice(0, 8000)); } catch (e) { return new Response(null, { status: 204 }); }
+    const list = Array.isArray(b) ? b.map(x => x && x.body) : [b && b["csp-report"]];
+    const L = (await st.get("csp")) || [];
+    const bare = u => String(u || "").replace(/[?#].*$/, "").slice(0, 160);
+    for (const r of list.slice(0, 5)) {
+      if (!r) continue;
+      const one = { dir: String(r["effective-directive"] || r.effectiveDirective || r["violated-directive"] || "").slice(0, 40),
+        blocked: bare(r["blocked-uri"] || r.blockedURL), src: bare(r["source-file"] || r.sourceFile), line: +(r["line-number"] || r.lineNumber) || 0,
+        sample: String(r["script-sample"] || r.sample || "").slice(0, 80), mode: String(r.disposition || "").slice(0, 10) };
+      const key = one.dir + "|" + one.blocked + "|" + one.src + "|" + one.line;
+      const had = L.find(x => x.key === key), now = Date.now();
+      if (had) { had.n++; had.last = now; } else { L.unshift(Object.assign({ key, n: 1, first: now, last: now }, one)); if (L.length > 80) L.length = 80; }
+    }
+    await st.put("csp", L);
+    return new Response(null, { status: 204 });
+  }
+  async cspKey() {
+    if (!this.env.AUTH_SECRET) return "";
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(this.env.AUTH_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const d = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("csp-read")));
+    return [...d].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join("");
   }
   /* 13 Dec audit: /market is public, and working it out reads about 45,000 rows (a week of minutes). Asked for over
      and over it could spend the free plan's 5M rows a day and stop comms, so the week's part is worked out at most

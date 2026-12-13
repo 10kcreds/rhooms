@@ -3476,6 +3476,9 @@ const Wallet=(()=>{
     const w=window, via=p===(w.phantom&&w.phantom.solana)?'Phantom':p===w.solflare?'Solflare':p===(w.backpack&&w.backpack.solana)?'Backpack':'';
     const n=await (await fetch('/auth/nonce?wallet='+encodeURIComponent(wallet))).json();
     if(!n.msg) throw new Error(n.error||'could not start sign-in');
+    /* 13 Dec: only ever the plain rhooms sign-in text, for this wallet */
+    const mm=/^rhooms · sign in\n\n[^\n]*\n\nwallet: (\S+)\nissued: \S+\ncode: \S+$/.exec(n.msg);
+    if(!mm||mm[1]!==wallet) throw new Error('the sign-in message did not look right, so it was not signed');
     const out=await p.signMessage(new TextEncoder().encode(n.msg),'utf8');
     const sig=out instanceof Uint8Array?out:out&&out.signature;
     if(!sig) throw new Error('the wallet did not sign');
@@ -3521,8 +3524,50 @@ const Wallet=(()=>{
     if(!acc) throw new Error('switch your wallet to '+st.wallet.slice(0,4)+'…'+st.wallet.slice(-4)+', the one you signed in with');
     return {w:pick,acc};
   }
+  /* 13 Dec: before a wallet ever sees a transaction, the page reads it and refuses anything rhooms never sends.
+     Allowed at the top level: the fee settings (at most 0.001 sol of priority fee), the rhooms mint program on the
+     rhooms machine (its $1 and where it goes are fixed on chain), Jupiter for the swap, and the standard steps that
+     wrap sol into your own account and back. Never a spending approval, never a transfer to someone else, and the
+     fee is paid by the signed-in wallet. Anything else stops here, before the wallet, and nothing is paid */
+  const PROG={cb:'ComputeBudget111111111111111111111111111111',guard:'CMAGAKJ67e9hRZgfC5SFTbZH8MgEmtqazKXjmkaJjWTJ',
+    jup:'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',sys:'11111111111111111111111111111111',
+    tok:'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',ata:'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'};
+  const MACHINE='C4iQzABMF4pZGF5chG4GP4vwQEddtXKhiQgiZG55jN8E';
+  function readTx(u){
+    let i=0; const cu=()=>{ let v=0,s=0,b; do{ b=u[i++]; v|=(b&0x7f)<<s; s+=7; }while(b&0x80); return v; };
+    const ns=cu(); i+=64*ns; if(u[i]&0x80) i++; i+=3;
+    const keys=[]; for(let k=cu();k>0;k--){ keys.push(b58(u.subarray(i,i+32))); i+=32; }
+    i+=32;
+    const ix=[]; for(let k=cu();k>0;k--){ const p=u[i++], na=cu(), acc=[...u.subarray(i,i+na)]; i+=na; const nd=cu(); ix.push({prog:keys[p],acc,data:u.subarray(i,i+nd)}); i+=nd; }
+    if(i>u.length) throw new Error('short');
+    return {keys,ix};
+  }
+  const le=(d,o,n)=>{ let v=0; for(let k=n-1;k>=0;k--) v=v*256+d[o+k]; return v; };
+  function vet(b64,kind){
+    let t; try{ t=readTx(unb64(b64)); }catch(e){ return 'unreadable'; }
+    if(t.keys[0]!==st.wallet) return 'payer';
+    const key=(x,n)=>t.keys[x.acc[n]];
+    const wrapped=new Set(t.ix.filter(x=>x.prog===PROG.tok&&x.data[0]===17).map(x=>key(x,0)));
+    let limit=200000, price=0, minted=false;
+    for(const x of t.ix){ const d=x.data;
+      if(x.prog===PROG.cb){ if(d[0]===2) limit=le(d,1,4); else if(d[0]===3) price=le(d,1,8); else return 'budget'; continue; }
+      if(kind==='mint'){ if(x.prog===PROG.guard&&!minted&&x.acc.some(a=>t.keys[a]===MACHINE)){ minted=true; continue; } return 'mint step'; }
+      if(x.prog===PROG.jup) continue;
+      if(x.prog===PROG.ata&&(d.length===0||d[0]===0||d[0]===1)) continue;
+      if(x.prog===PROG.sys&&d.length===12&&le(d,0,4)===2&&key(x,0)===st.wallet&&wrapped.has(key(x,1))) continue;
+      if(x.prog===PROG.tok&&d[0]===17) continue;
+      if(x.prog===PROG.tok&&d[0]===9&&key(x,1)===st.wallet) continue;
+      return 'swap step';
+    }
+    if(kind==='mint'&&!minted) return 'no mint';
+    if(price*limit/1e6>1e6) return 'fee';
+    return '';
+  }
   /* the wallet approves and sends one transaction the server built; its signature comes back */
-  async function send(b64,cluster){
+  async function send(b64,cluster,kind){
+    const no=vet(b64,kind);
+    if(no){ console.warn('rhooms: transaction refused before the wallet ('+no+')');
+      throw new Error('this transaction is not one rhooms sends, so it was stopped before your wallet. nothing was paid'); }
     const {w,acc}=await std();
     let out;
     try{ out=await w.features['solana:signAndSendTransaction'].signAndSendTransaction({account:acc,chain:'solana:'+cluster,transaction:unb64(b64)}); }
@@ -3551,7 +3596,7 @@ const Wallet=(()=>{
     step('approve');
     const r=await (await fetch('/mint/tx',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({wallet:st.wallet,pay})})).json();
     if(!r.tx) throw new Error(r.error||'could not prepare the mint');
-    const sig=await send(r.tx,r.cluster);
+    const sig=await send(r.tx,r.cluster,'mint');
     step('minting');
     await landed(sig,'the mint','not enough '+(pay==='sol'?'sol':'usdc')+' for the mint');
     step('finding');
@@ -3569,7 +3614,7 @@ const Wallet=(()=>{
     step('swap');
     const r=await (await fetch('/pay/tx',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({wallet:st.wallet,mint})})).json();
     if(!r.tx) throw new Error(r.error||'could not prepare the swap');
-    const sig=await send(r.tx,r.cluster);
+    const sig=await send(r.tx,r.cluster,'swap');
     step('swapping');
     await landed(sig,'the swap','not enough '+(r.symbol||'of it')+' for the swap');
     return mintOne('usdc',w=>step(w==='approve'?'approve2':w));
@@ -3751,6 +3796,7 @@ const Mint=(()=>{
       '<button class="d-btn" type="button" id="mUsdc"><span>$1 in usdc</span></button>'+
       '<button class="d-alt" type="button" id="mSol">$1 in sol · '+sol+'</button>'+
       (i.cluster==='mainnet'?'<button class="d-alt" type="button" id="mAny">$1 in any token</button>':'')+
+      '<p class="d-foot">your wallet shows the $1 before you approve · rhooms never asks to spend for you</p>'+
       '<p class="d-foot" id="mMsg">'+(err?esc(err):(i.minted||0).toLocaleString()+' of '+(i.of||10000).toLocaleString()+' minted')+'</p>'+
       '<button class="d-back" type="button" id="mX">close</button>');
     $('mUsdc').onclick=()=>go('usdc'); $('mSol').onclick=()=>go('sol');
@@ -3901,6 +3947,7 @@ const Door=(()=>{
       '<button class="d-btn" type="button" id="dUsdc"><span>mint · $1 in usdc</span></button>'+
       '<button class="d-alt" type="button" id="dSol">mint · $1 in sol · '+sol+'</button>'+
       (i.cluster==='mainnet'?'<button class="d-alt" type="button" id="dAny">mint · $1 in any token</button>':'')+
+      '<p class="d-foot">your wallet shows the $1 before you approve · rhooms never asks to spend for you</p>'+
       '<p class="d-foot" id="dMsg">'+(err?esc(err):(i.minted||0).toLocaleString()+' of '+(i.of||10000).toLocaleString()+' minted')+'</p>'+
       '<button class="d-back" type="button" id="dFree">open a free rhoom instead</button>');
     const go=pay=>async e=>{
