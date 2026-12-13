@@ -12,6 +12,7 @@ import { weather, fetchReading, WX_KEEP_MS } from "./weather.js";
 import { readMarket, EVERY_MS } from "./market.js";
 import { readChain } from "./chain.js";
 import { readSpace } from "./spacewx.js";
+import { readNets, netsView } from "./nets.js";
 
 let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
 
@@ -147,7 +148,7 @@ export class Comms extends DurableObject {
     if (cd && now >= cd - 100) { await st.delete("countDue"); this.cast({ t: "online", n: this.online() }); }
     if (this.feeds() && this.ctx.getWebSockets().length && now >= ((await st.get("mkDue")) || 0) - 100) {
       await st.put("mkDue", now + EVERY_MS);
-      await Promise.all([this.env.COINGECKO_KEY ? this.market() : null, this.env.SOLANA_RPC ? this.chain() : null, this.space()]);
+      await Promise.all([this.env.COINGECKO_KEY ? this.market() : null, this.env.SOLANA_RPC ? this.chain() : null, this.space(), this.nets()]);
     }
     await this.plan();
   }
@@ -205,6 +206,19 @@ export class Comms extends DurableObject {
       this.cast(Object.assign({ t: "sw" }, w));
     } catch (e) { console.error("space:", e && e.message); }
   }
+  /* ---- Bitcoin and Ethereum (13 Dec 2026, src/nets.js): how busy each is against its last six hours, beside Solana ---- */
+  async nets() {
+    try {
+      const st = (await this.ctx.storage.get("nw")) || {};
+      const n = await readNets(st, this.env);
+      await this.ctx.storage.put("nw", st);
+      const blk = n.block; delete n.block;
+      this.nw = n;
+      if (n.btc || n.eth) this.cast(Object.assign({ t: "nets" }, n));
+      /* a new Bitcoin block: every rhoom rings it (not sent to a rhoom that joins later) */
+      if (blk) this.cast(Object.assign({ t: "btcblock" }, blk));
+    } catch (e) { console.error("nets:", e && e.message); }
+  }
   /* the logs keep two weeks, cleared once an hour. When it last ran is kept in storage, not in memory: this object
      sleeps between minutes (hibernation), and a memory-only mark made the "hourly" clear-out run every minute */
   async prune(k, table, now) {
@@ -257,6 +271,9 @@ export class Comms extends DurableObject {
       /* and the space weather's */
       if (!this.sw) this.sw = (await this.ctx.storage.get("sw")) || null;
       if (this.sw && Date.now() - this.sw.at < 15 * 60e3) this.send(ws, Object.assign({ t: "sw" }, this.sw));
+      /* and Bitcoin's and Ethereum's (rebuilt from storage if this object has just woken) */
+      if (!this.nw) { const st = await this.ctx.storage.get("nw"); if (st) this.nw = netsView(st); }
+      if (this.nw && (this.nw.btc || this.nw.eth)) this.send(ws, Object.assign({ t: "nets" }, this.nw));
       return;
     }
     if (!a) return;

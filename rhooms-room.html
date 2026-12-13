@@ -343,7 +343,7 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 #pomSlot,#sndSlot,#roomSlot,#chatSlot{margin-bottom:11px}
 /* space weather (11 Dec): a short market report, opened from the WEATHER line in the bearings */
 /* it opens on the left, above the bearings it came from (the rail on the right keeps its own modules) */
-#wxSlot{flex:none;width:min(340px,calc(100vw - 32px));max-height:min(540px,calc(100vh - 230px));display:flex;pointer-events:auto;margin-bottom:2px;
+#wxSlot{flex:0 1 auto;min-height:0;width:min(340px,calc(100vw - 32px));max-height:min(540px,calc(100vh - 230px));display:flex;pointer-events:auto;margin-bottom:2px;
   transition:max-height .45s var(--ease),margin-bottom .45s var(--ease)}
 #wxSlot.hid{max-height:0;margin-bottom:-9px;pointer-events:none}
 #wxSlot .mod{flex:1;display:flex;flex-direction:column;min-height:0;transform-origin:8% 100%}
@@ -362,8 +362,6 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 .wxb .wx-c li .d{color:#FF9AA8}
 .wxb .wx-c li.hd{padding:6px 2px;font-size:7.5px;letter-spacing:.2em}
 .wxb .cg{justify-content:flex-start;margin-top:14px}
-.wxb .wx-sol{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--hair)}
-.wxb .wx-sol[hidden]{display:none}
 .wxb .wx-sh{display:flex;justify-content:space-between;margin:0;font:300 7.5px/1.4 var(--mono);letter-spacing:.2em;color:var(--dim)}
 .wxb .wx-sv{margin:6px 0 0;font:300 9px/1.4 var(--mono);letter-spacing:.14em;color:var(--dim);font-variant-numeric:tabular-nums}
 .wxb .wx-sv b{font-weight:400;font-size:13px;letter-spacing:.08em;color:var(--fg);margin-right:5px}
@@ -371,6 +369,10 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 .wxb .wx-sv i.busy{color:#7DFFB0}
 .wxb canvas.wx-sp{display:block;width:100%;height:46px;margin:8px 0 0}
 .wxb .wx-sc{margin:6px 0 0;font:300 7.5px/1.5 var(--mono);letter-spacing:.18em;color:var(--dim);opacity:.7}
+.wxb .wx-sol{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--hair)}
+.wxb .wx-sol[hidden]{display:none}
+.wxb .wx-nsrc{margin:5px 0 0;font:300 7.5px/1.6 var(--mono);letter-spacing:.16em;color:var(--dim);opacity:.75}
+.wxb .wx-nsrc a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .wxb .wx-at{margin:4px 0 0;font:300 7.5px/1.4 var(--mono);letter-spacing:.18em;color:var(--dim);opacity:.7}
 #nav .wx .nk,#nav .wx .nv{cursor:pointer}
 /* 10 Dec: in a restless or stormy market the arrow of the conditions row takes the market's colour (green up, red down) */
@@ -1171,7 +1173,10 @@ body.asleep *{animation-play-state:paused!important}
 /* ---------- bottom left ---------- */
 .lowleft{position:fixed;z-index:12;left:max(16px,env(safe-area-inset-left,0px));
   bottom:max(16px,env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;
-  align-items:flex-start;gap:9px;max-width:min(340px,50vw)}
+  align-items:flex-start;gap:9px;max-width:min(340px,50vw);
+  /* 13 Dec: never higher than the name pill: a report opened over a long list of trades shrinks and scrolls instead */
+  max-height:calc(100vh - 86px);max-height:calc(100dvh - 86px)}
+.lowleft>#mkt,.lowleft>.navp{flex:none}
 /* the market's lines (10 Dec): typed in like the journey's terminal, newest at the bottom over the readout. Every line the
    same height; the five newest at full, the 6th, 7th and 8th fading away as they rise, the 9th gone */
 #mkt{display:flex;flex-direction:column;align-items:flex-start;pointer-events:none;font-family:var(--mono);font-size:8.5px;
@@ -1186,7 +1191,7 @@ body.asleep *{animation-play-state:paused!important}
 #mkt .mk em{font-style:normal;font-size:7px;line-height:1;letter-spacing:.24em;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:999px;padding:2px 5px 1px}
 #mkt .mk em:empty{display:none}
 #mkt .mk u.ago,#mkt .mk u.oi{color:var(--dim);opacity:.75;letter-spacing:.12em}
-#mkt .mk.buy{--c:#5BF09A} #mkt .mk.sell{--c:#FF5A6E}
+#mkt .mk.buy{--c:#5BF09A} #mkt .mk.sell{--c:#FF5A6E} #mkt .mk.blk{--c:#FFB43A}
 #mkt .mk.casc b{color:var(--c);text-shadow:0 0 12px color-mix(in srgb,var(--c) 75%,transparent)}
 #mkt .mk.casc.hit .d{animation:mkHit .35s ease-out}
 #mkt .tcur{margin-left:-6px;background:var(--c,var(--live));box-shadow:0 0 6px var(--c,var(--live))}
@@ -1670,7 +1675,7 @@ body.asleep *{animation-play-state:paused!important}
   </div>
 </div>
 
-<script>(function(){ var b=location.protocol==='file:'?'kit/':'/kit/', q=location.protocol==='file:'?'':'?v=37';
+<script>(function(){ var b=location.protocol==='file:'?'kit/':'/kit/', q=location.protocol==='file:'?'':'?v=38';
   document.write('<script src="'+b+'world3.js'+q+'"><\/script><script src="'+b+'worlds.js'+q+'"><\/script>'); })();</script>
 <script>/* three.js comes from our own server, so the room does not depend on a CDN being up; opened as a file, from the CDN */
 (function(){ var f=location.protocol==='file:', b=f?'https://cdn.jsdelivr.net/npm/three@0.160.1/':'/vendor/three-0.160.1/';
@@ -3213,55 +3218,82 @@ const WxPanel=(()=>{
   slot.classList.add('neon'); slot.insertAdjacentHTML('beforeend',NEON);
   let open=false, t=0;
   /* the report repaints every 5 s; the Solana block below it keeps its own canvas, so its line can move */
-  body.innerHTML='<div id="wxMain"></div><div class="wx-sol" id="wxSol" hidden><p class="wx-sh"><span>solana network</span><span>last 6 hours</span></p>'+
-    '<p class="wx-sv"><b id="wxTps"></b>tx/s<i id="wxRat"></i></p><canvas class="wx-sp" id="wxSp"></canvas><p class="wx-sc" id="wxSc"></p></div>';
+  /* 13 Dec: one NETWORKS block: Solana, Bitcoin and Ethereum, each now against its own last six hours */
+  const NETS=[['sol','solana'],['btc','bitcoin'],['eth','ethereum']];
+  /* 13 Dec (2): each network its own full block, the size Solana's always was */
+  body.innerHTML='<div id="wxMain"></div><div id="wxNet" hidden>'+
+    NETS.map(([k,n])=>'<div class="wx-sol" id="nr-'+k+'" hidden><p class="wx-sh"><span>'+n+' network</span><span>last 6 hours</span></p>'+
+      '<p class="wx-sv"><b></b><span class="nu"></span><i></i></p><canvas class="wx-sp"></canvas><p class="wx-sc"></p><p class="wx-nsrc"></p></div>').join('')+
+    '</div>';
   const main=document.getElementById('wxMain');
-  /* ---- the Solana pulse, read plainly (11 Dec): how busy the chain is now, and its last six hours as a line.
-     The worker sends it every minute (server/src/chain.js): tps = the last 10 minutes, usual = the six hours' median,
-     h = the six hours in 5-minute steps. The line draws itself in when it opens or a reading comes, and its newest
-     point breathes; it only animates while the report is open. ---- */
+  /* ---- the networks, read plainly (Solana 11 Dec; Bitcoin and Ethereum 13 Dec): how busy each is now against its own
+     last six hours, with those hours as a small line. The worker sends them every minute (server/src/chain.js for
+     Solana, server/src/nets.js for the others): v = now, usual = the six hours' median, r = v / usual (null while a
+     network is still learning its usual), h = the six hours in 5-minute steps. Each line draws itself in when the
+     report opens or a reading comes, its newest point breathes; nothing animates while the report is closed. ---- */
   const Sol=(()=>{
-    const box=document.getElementById('wxSol'), cv=document.getElementById('wxSp'), cx=cv.getContext('2d');
-    const fmt=n=>Math.round(n).toLocaleString('en-US');
-    let raf=0, t0=0, shown=null, last=0;
+    const box=document.getElementById('wxNet');
+    const COL={sol:'125,255,176',btc:'255,196,128',eth:'176,196,255'};
+    const UNIT={sol:'tx/s',btc:'sat/vB',eth:'gwei'};
+    const fmt={sol:v=>Math.round(v).toLocaleString('en-US'),btc:v=>v>=10?Math.round(v).toString():v.toFixed(1),
+               eth:v=>v>=10?Math.round(v).toString():v>=0.1?v.toFixed(2):v.toFixed(3)};
     const word=r=>r>=2?'frenzy':r>=1.3?'busy':r<0.9?'quiet':'steady';
-    function text(c){
-      document.getElementById('wxTps').textContent=fmt(c.tps);
-      const r=c.r, el=document.getElementById('wxRat');
-      el.textContent=r.toFixed(2)+'× usual · '+word(r); el.className=r>=1.3?'busy':'';
-      const ago=Math.max(0,Math.round((Date.now()-c.at)/60000));
-      document.getElementById('wxSc').textContent='usual '+fmt(c.usual)+' tx/s · read '+(ago<1?'just now':ago+' min ago')+' · every minute';
+    const rows={}; NETS.forEach(([k])=>{ const el=document.getElementById('nr-'+k), cv=el.querySelector('canvas');
+      rows[k]={el,cv,cx:cv.getContext('2d'),t0:0,shown:null}; });
+    let raf=0, last=0;
+    /* every network in one shape: v, usual, r, h, at */
+    function data(k){
+      if(k==='sol'){ const c=window.RH_CHAIN; return c?{v:c.tps,usual:c.usual,r:c.r,h:c.h||[],at:c.at}:null; }
+      const N=window.RH_NETS, d=N&&N[k]; return d?{v:d.v,usual:d.usual,r:d.r,h:d.h||[],at:N.at}:null;
     }
-    function draw(now){
-      const c=window.RH_CHAIN; if(!c||!c.h||c.h.length<2) return;
+    function text(k,d){
+      const R=rows[k], sv=R.el.querySelector('.wx-sv');
+      sv.querySelector('b').textContent=fmt[k](d.v); sv.querySelector('.nu').textContent=UNIT[k];
+      const el=sv.querySelector('i');
+      if(typeof d.r==='number'){ el.textContent=d.r.toFixed(2)+'× usual · '+word(d.r); el.className=d.r>=1.3?'busy':''; }
+      else { el.textContent='learning its usual'; el.className=''; }
+      const ago=Math.max(0,Math.round((Date.now()-d.at)/60000));
+      R.el.querySelector('.wx-sc').textContent=(typeof d.r==='number'?'usual '+fmt[k](d.usual)+' '+UNIT[k]:'usual after an hour')+' · read '+(ago<1?'just now':ago+' min ago')+' · every minute';
+    }
+    function draw(k,d,now){
+      const R=rows[k], cv=R.cv, cx=R.cx, h=d.h.concat([d.v]), n=h.length; if(n<2) return;
       const dpr=Math.min(2,devicePixelRatio||1), W=cv.clientWidth, H=cv.clientHeight; if(!W) return;
       if(cv.width!==Math.round(W*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
       cx.setTransform(dpr,0,0,dpr,0,0); cx.clearRect(0,0,W,H);
-      const h=c.h.concat([c.tps]), n=h.length, lo=Math.min(...h,c.usual*0.75), hi=Math.max(...h,c.usual*1.45);
-      const X=i=>2+i/(n-1)*(W-8), Y=v=>H-3-(v-lo)/(hi-lo)*(H-8);
-      /* the usual level, and faintly the line where the waves start (1.3x) */
-      cx.lineWidth=1; cx.setLineDash([2,4]); cx.strokeStyle='rgba(255,255,255,.16)'; cx.beginPath(); cx.moveTo(0,Y(c.usual)); cx.lineTo(W,Y(c.usual)); cx.stroke();
-      cx.strokeStyle='rgba(125,255,176,.12)'; cx.beginPath(); cx.moveTo(0,Y(c.usual*1.3)); cx.lineTo(W,Y(c.usual*1.3)); cx.stroke(); cx.setLineDash([]);
-      /* the line draws itself in, left to right */
-      const k=Math.min(1,(now-t0)/900), e=1-Math.pow(1-k,3), m=e*(n-1);
+      const u=d.usual||h[0], lo=Math.min(...h,u*0.75), hi=Math.max(...h,u*1.45);
+      const X=i=>2+i/(n-1)*(W-8), Y=v=>H-3-(v-lo)/Math.max(1e-9,hi-lo)*(H-8), C=COL[k];
+      /* the usual level, and faintly the busy line (1.3x) */
+      cx.lineWidth=1; cx.setLineDash([2,4]); cx.strokeStyle='rgba(255,255,255,.16)'; cx.beginPath(); cx.moveTo(0,Y(u)); cx.lineTo(W,Y(u)); cx.stroke();
+      cx.strokeStyle='rgba('+C+',.12)'; cx.beginPath(); cx.moveTo(0,Y(u*1.3)); cx.lineTo(W,Y(u*1.3)); cx.stroke(); cx.setLineDash([]);
+      const kk=Math.min(1,(now-R.t0)/900), e=1-Math.pow(1-kk,3), m=e*(n-1);
       const pts=[]; for(let i=0;i<=Math.floor(m);i++) pts.push([X(i),Y(h[i])]);
       if(m<n-1){ const i=Math.floor(m), f=m-i; pts.push([X(i+f),Y(h[i]+(h[i+1]-h[i])*f)]); }
-      const g=cx.createLinearGradient(0,0,0,H); g.addColorStop(0,'rgba(125,255,176,.16)'); g.addColorStop(1,'rgba(125,255,176,0)');
+      const g=cx.createLinearGradient(0,0,0,H); g.addColorStop(0,'rgba('+C+',.16)'); g.addColorStop(1,'rgba('+C+',0)');
       cx.beginPath(); pts.forEach((q,i)=>i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])); cx.lineTo(pts[pts.length-1][0],H); cx.lineTo(pts[0][0],H); cx.closePath(); cx.fillStyle=g; cx.fill();
-      cx.beginPath(); pts.forEach((q,i)=>i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])); cx.strokeStyle='rgba(125,255,176,.8)'; cx.lineWidth=1.2; cx.lineJoin='round'; cx.stroke();
-      /* now: a point that breathes */
+      cx.beginPath(); pts.forEach((q,i)=>i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])); cx.strokeStyle='rgba('+C+',.8)'; cx.lineWidth=1.2; cx.lineJoin='round'; cx.stroke();
       const q=pts[pts.length-1], b=0.5+0.5*Math.sin(now/650);
-      cx.fillStyle='rgba(125,255,176,'+(0.12+0.16*b).toFixed(3)+')'; cx.beginPath(); cx.arc(q[0],q[1],3.5+2.5*b,0,6.2832); cx.fill();
-      cx.fillStyle='#BFFFD8'; cx.beginPath(); cx.arc(q[0],q[1],1.8,0,6.2832); cx.fill();
+      cx.fillStyle='rgba('+C+','+(0.12+0.16*b).toFixed(3)+')'; cx.beginPath(); cx.arc(q[0],q[1],3.5+2.5*b,0,6.2832); cx.fill();
+      cx.fillStyle='rgba('+C+',1)'; cx.beginPath(); cx.arc(q[0],q[1],1.8,0,6.2832); cx.fill();
     }
-    function loop(now){ raf=0; if(!open||!window.RH_CHAIN) return; if(now-last>45){ last=now; draw(now); } raf=requestAnimationFrame(loop); }
+    function loop(now){ raf=0; if(!open||box.hidden) return;
+      if(now-last>45){ last=now; NETS.forEach(([k])=>{ const d=data(k); if(d) draw(k,d,now); }); }
+      raf=requestAnimationFrame(loop); }
     function show(){
-      const c=window.RH_CHAIN; box.hidden=!c; if(!c) return;
-      text(c);
-      if(shown!==c.at){ shown=c.at; t0=performance.now(); }
-      if(open&&!raf) raf=requestAnimationFrame(loop);
+      let any=false;
+      NETS.forEach(([k])=>{ const d=data(k), R=rows[k]; R.el.hidden=!d; if(!d) return; any=true;
+        text(k,d); if(R.shown!==d.at){ R.shown=d.at; R.t0=performance.now(); } });
+      box.hidden=!any;
+      /* each network names its source under its own block, as CoinGecko is under the coins: Solana's RPC (Helius),
+         mempool.space, Etherscan (its free plan asks for "Powered by Etherscan.io APIs") */
+      const N=window.RH_NETS, A=(u,t)=>'<a href="'+u+'" target="_blank" rel="noopener">'+t+'</a>';
+      const SRC={sol:'solana data via '+A('https://helius.dev','helius')+' rpc',
+                 btc:'bitcoin data from '+A('https://mempool.space','mempool.space'),
+                 eth:N&&N.eth&&N.eth.src==='etherscan'?'powered by '+A('https://etherscan.io','etherscan.io')+' apis'
+                                                     :'ethereum data from a '+A('https://ethereum-rpc.publicnode.com','public node')};
+      NETS.forEach(([k])=>{ const se=rows[k].el.querySelector('.wx-nsrc'); if(se.innerHTML!==SRC[k]) se.innerHTML=SRC[k]; });
+      if(any&&open&&!raf) raf=requestAnimationFrame(loop);
     }
-    return {show,stop(){ if(raf) cancelAnimationFrame(raf); raf=0; shown=null; }};
+    return {show,stop(){ if(raf) cancelAnimationFrame(raf); raf=0; NETS.forEach(([k])=>{ rows[k].shown=null; }); }};
   })();
   const pct=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%';
   const usd=v=>'$'+(v>=1000?Math.round(v).toLocaleString('en-US'):v>=1?v.toFixed(2):v.toPrecision(3));
@@ -4006,7 +4038,11 @@ const Market=(()=>{
     if(m.cascade&&m.cascade.side){ const dir=m.cascade.side==='sell'?'liq':'squeeze', o={info:{sym:m.cascade.sym,oi:m.cascade.oi,usd:+m.cascade.usd||0}};
       if(document.hidden&&p.earCascade) p.earCascade(dir,o); else p.cascade(dir,o); }
   }
-  return {take};
+  /* a Bitcoin block (13 Dec): one gold ping, or by ear when the tab is hidden */
+  function block(m){ const p=P(); if(!p||!p.block) return;
+    const o={h:+m.h||0,n:+m.n||0,pool:String(m.pool||'').slice(0,24),at:+m.at||Date.now()};
+    if(document.hidden&&p.earBlock) p.earBlock(o); else p.block(o); }
+  return {take,block};
 })();
 function netIn(m){
   if(m.t==='welcome'){
@@ -4038,6 +4074,13 @@ function netIn(m){
     if(typeof m.r==='number'&&isFinite(m.r)){ window.RH_CHAIN_R=Math.max(0.2,Math.min(5,m.r));
       window.RH_CHAIN={r:m.r,tps:+m.tps||0,usual:+m.usual||1,h:Array.isArray(m.h)?m.h.filter(Number.isFinite).slice(-72):[],at:+m.at||Date.now()};
       try{ WxPanel.chain(); }catch(e){} }
+  } else if(m.t==='btcblock'){
+    Market.block(m);
+  } else if(m.t==='nets'){
+    /* Bitcoin and Ethereum beside Solana in the market report (server/src/nets.js) */
+    const one=d=>d&&isFinite(d.v)?{v:+d.v,usual:+d.usual||+d.v,r:typeof d.r==='number'&&isFinite(d.r)?d.r:null,h:Array.isArray(d.h)?d.h.filter(Number.isFinite).slice(-72):[],src:d.src==='etherscan'?'etherscan':'node'}:null;
+    window.RH_NETS={at:+m.at||Date.now(),btc:one(m.btc),eth:one(m.eth)};
+    try{ WxPanel.chain(); }catch(e){}
   } else if(m.t==='sw'){
     /* live space weather (NOAA, read by the worker once a minute): the LIVE SPACE WEATHER row, its report, the flashes */
     try{ window.RH_SW&&window.RH_SW.take(m); }catch(e){}
@@ -6777,7 +6820,7 @@ if(THREE){
   }catch(e){ window.RH_FX=null; }
   window.THREE_NS=THREE;
   const kitBase=location.protocol==='file:'?'kit/':'/kit/';
-  const loadKit=src=>new Promise(res=>{ const s=document.createElement('script'); s.src=kitBase+src+(location.protocol==='file:'?'':'?v=37');
+  const loadKit=src=>new Promise(res=>{ const s=document.createElement('script'); s.src=kitBase+src+(location.protocol==='file:'?'':'?v=38');
     s.onload=()=>res(true); s.onerror=()=>res(false); document.head.appendChild(s); });
   await Promise.all([loadKit('ships.js'),loadKit('planets.js'),loadKit('voyage.js')]);
   loadKit('grow.js');   /* how grown the rhoom is: picked in the room module (kit/grow.js) */
@@ -8608,6 +8651,11 @@ function boot(THREE){
     } else if(d.kind==='hit'&&casc){
       /* the dollars wiped build up as the pings land, to the full figure on the last (a cascade with no figure says nothing) */
       casc.n++; if(casc.usd) casc.c.textContent=money(casc.usd*Math.min(1,casc.n/casc.N))+' wiped'; casc.row.classList.remove('hit'); void casc.row.offsetWidth; casc.row.classList.add('hit');
+    } else if(d.kind==='block'){
+      /* a Bitcoin block: its height, how many transactions it carried, who mined it, how long ago */
+      const row=line('blk'), parts=[[span(row,'i'),'block ◆'],[span(row,'b'),d.h?d.h.toLocaleString('en-US'):'btc'],[span(row,'u'),'btc'+(d.n?' · '+d.n.toLocaleString('en-US')+' tx':'')+(d.pool?' · '+d.pool:'')]];
+      const ag=span(row,'u'); ag.className='ago'; row._at=d.at||Date.now(); parts.push([ag,ago(row._at)]);
+      type(parts);
     } else if(d.kind==='crash'&&casc){ if(casc.usd) casc.c.textContent=money(casc.usd)+' wiped'; casc=null; }   /* the break: the full figure */
   });
 })();
@@ -8621,7 +8669,7 @@ function boot(THREE){
      locally (labs, a file) the browser reads NOAA itself. The lab's buttons only appear in weather-lab.html. -->
 <style>
 #swSlot{--nside:190px;--nring:13px}
-#swSlot{flex:none;width:min(340px,calc(100vw - 32px));max-height:min(600px,calc(100vh - 230px));display:flex;pointer-events:auto;margin-bottom:2px;
+#swSlot{flex:0 1 auto;min-height:0;width:min(340px,calc(100vw - 32px));max-height:min(600px,calc(100vh - 230px));display:flex;pointer-events:auto;margin-bottom:2px;
   transition:max-height .45s var(--ease),margin-bottom .45s var(--ease)}
 #swSlot.hid{max-height:0;margin-bottom:-9px;pointer-events:none}
 #swSlot .mod{flex:1;display:flex;flex-direction:column;min-height:0;transform-origin:8% 100%}

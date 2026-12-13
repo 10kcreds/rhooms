@@ -88,11 +88,12 @@ Everything that reacts:
 | | What you see and hear | What drives it |
 |---|---|---|
 | **Market weather** | The galaxy's colours follow the market. Calm navy when prices are steady; green, blue and violet auroras as the market rises; red, with the galaxy darkening, as it falls. | BTC, ETH and SOL prices (CoinGecko), read every 5 minutes |
-| **Live market conditions** | The readout in the corner (`LIVE MARKET CONDITIONS VOLATILE ↓`) opens a short report: the market's state in plain words, BTC, ETH and SOL with their moves, and the total market cap. Below it, Solana's transactions per second right now against its usual, with the last six hours drawn as a line. | The same reading, and the Solana pulse |
+| **Live market conditions** | The readout in the corner (`LIVE MARKET CONDITIONS VOLATILE ↓`) opens a short report: the market's state in plain words, BTC, ETH and SOL with their moves, and the total market cap. Below it, a NETWORKS block: Solana's transactions per second, Bitcoin's next-block fee and Ethereum's gas, each against its own last six hours (QUIET, STEADY, BUSY or FRENZY), with those hours drawn as a small line. | The same reading; Solana's own RPC, mempool.space and Etherscan, every minute |
 | **Market pings** | Big BTC, ETH and SOL trades fly into the rhoom as lights and soft tones: green for a buy, red for a sell, bigger trades brighter and longer. Each is typed into a short list in the corner with its size and how long ago it happened. | On-chain trades (CoinGecko), read every minute |
 | **Cascades** | When leveraged traders are wiped out, a long run of pings sweeps through the room, a low rumble builds, and the sky breaks into a storm. The line in the corner counts up the dollars wiped. | Open interest across the derivatives market (CoinGecko), every minute |
 | **Live space weather** | A second readout under it (`LIVE SPACE WEATHER QUIET · KP 1.0`, or `G2 STORM · KP 6.3` in a geomagnetic storm) opens a space weather report: the Kp index now in plain words, Kp for the past two days and NOAA's three-day forecast, the solar wind and the sun's X-rays over the last day, and NOAA's storm scales. | NOAA's Space Weather Prediction Center, read every minute |
 | **Storm flashes** | When the market is volatile and Earth's magnetic field is at least active (Kp 4), the aurora flashes from within: silent and intermittent, mostly far and faint, coming more often and closer the stronger the geomagnetic storm. | The market reading and NOAA's Kp, together |
+| **Bitcoin blocks** | About every ten minutes, when Bitcoin finds a block, one gold ping breathes out and lands in the rhoom with its own low bell, and a line is typed in the corner: `BLOCK ◆ 979,961 BTC · 4,565 TX · VIABTC`. Gold is only ever a block; the room's own random pings stay magenta, cyan and violet. | New blocks (mempool.space), checked every minute |
 | **By ear** | With the rhoom in a background tab, the pings and cascades keep playing as sound alone, and the lines are waiting in the corner when you come back. | The same feed |
 | **The Solana pulse** | The stars twinkle faster and harder as Solana gets busier than usual, and in a real burst, waves of light roll across them. | Solana's own transaction counts (the chain's RPC), every minute |
 
@@ -143,6 +144,11 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
   beside the market (Kp, the G scale, the forecast, solar wind, X-rays); with a volatile market, a Kp of 4 or more
   flashes the aurora (see Live space weather). `server/src/spacewx.js`, `server/src/index.js` (Comms, `space`),
   `rhooms-room.html` (`Flash`, `RH_SW`, `#swMod`)
+- **Bitcoin and Ethereum beside Solana** (13 Dec): the market report's NETWORKS block adds Bitcoin's next-block fee
+  (mempool.space) and Ethereum's gas (Etherscan), each read once a minute against its own last six hours, like the
+  Solana pulse. They are readings only: the market's level stays a read of prices. Each new Bitcoin block also rings
+  in every rhoom as one gold ping with its own bell and a line in the corner. `server/src/nets.js`,
+  `server/src/index.js` (Comms, `nets`), `rhooms-room.html` (`WxPanel`)
 - **Coming next, not in this submission:** your Solana NFT collections shown inside your rhoom.
 
 ## How Coingecko API is used
@@ -440,6 +446,9 @@ with no keys at all. Each key in `.dev.vars` switches on more:
 | `AUTH_SECRET` | wallet sign-in (any long random string, e.g. `openssl rand -hex 32`) |
 | `SOLANA_RPC` | minting, rhoom ownership checks, rhoom save, the Solana pulse (a Solana RPC with DAS, e.g. Helius) |
 | `COINGECKO_KEY` | market weather, market pings and paying with any token (a paid CoinGecko API key: the code uses `pro-api.coingecko.com`) |
+| `ETHERSCAN_KEY` | Ethereum's gas line from Etherscan (a free key); without it, the line reads a public Ethereum node instead |
+
+Live space weather (NOAA) and Bitcoin's line (mempool.space) need no key.
 
 `server/wrangler.jsonc` points at the live mainnet collection and Candy Machine (public addresses), so a mint made
 from a local copy is a real $1 mint into the rhooms collection, paid to its treasury.
@@ -450,6 +459,8 @@ from a local copy is a real $1 mint into the rhooms collection, paid to its trea
 - **Powered by** [Solana](https://solana.com)
 - **Data by** [CoinGecko](https://www.coingecko.com/en/api)
 - **Space weather data from** the [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov) (SWPC)
+- **Network data from** [mempool.space](https://mempool.space) (Bitcoin), [Etherscan](https://etherscan.io)
+  (Ethereum: "Powered by Etherscan.io APIs") and [Helius](https://helius.dev) (Solana RPC)
 - **Built on** [three.js](https://threejs.org)
 - Also built with [Metaplex Core](https://developers.metaplex.com/core) and Core Candy Machine,
   [Jupiter](https://jup.ag) for swaps, [Helius](https://helius.dev) for Solana RPC,
@@ -464,6 +475,10 @@ CoinGecko is credited wherever its data appears in the app:
 
 NOAA SWPC is credited at the foot of the space weather report (LIVE SPACE WEATHER in the app): "space weather data
 from NOAA SWPC", linking to swpc.noaa.gov.
+
+The NETWORKS block in the market report names its sources under it, each linked: "solana data via helius rpc ·
+bitcoin data from mempool.space · ethereum: powered by etherscan.io apis" (or "ethereum data from a public node"
+when it is read without the Etherscan key).
 
 ## Rights
 

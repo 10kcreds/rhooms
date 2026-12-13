@@ -98,8 +98,9 @@ function glowSpr(){ const s=glowPool.pop()||(()=>{ const q=new THREE.Sprite(new 
   s.visible=false; return s; }
 const freeSpr=s=>{ if(s){ s.visible=false; glowPool.push(s); } };
 let pulsing=0;
-/* the regular pings' colours: the neon set without its green and red (10 Dec), which now mean a market buy or sell */
-const AMB_NEON=NEON.filter(c=>{ const h=c.getHSL({}).h; return !(h<0.05||h>0.95||(h>0.22&&h<0.42)); });
+/* the regular pings' colours: the neon set without its green and red (10 Dec), which now mean a market buy or sell,
+   and (13 Dec) without its yellow, which now means a Bitcoin block: magenta, cyan and violet are left */
+const AMB_NEON=NEON.filter(c=>{ const h=c.getHSL({}).h; return !(h<0.05||h>0.95||(h>0.08&&h<0.42)); });
 function ping(u,n,send,big,col){
   if(u.pulse) return;
   const c=col?col.clone():AMB_NEON[Math.floor(Math.random()*AMB_NEON.length)].clone();
@@ -653,7 +654,29 @@ const Pings=(()=>{
       if(window.RH_WX_SURGE) window.RH_WX_SURGE(side==='sell'?-0.95:0.95,0.95,120); });
     return 'heard';
   }
-  return{fire,trade,cascade,ear,earCascade,MK,TIERS,wake(){ Snd.ensure(); },get live(){ return live(); },
+  /* ---------- a Bitcoin block (13 Dec 2026, weather-lab first) ----------
+     About every ten minutes Bitcoin finds a block; the worker sees it within the minute (server/src/nets.js) and every
+     rhoom gets one gold ping: a little bigger and slower to breathe out than the others, its own bell as it sets off,
+     a low soft landing, and a line in the readout. Its gold is the Bitcoin line's in the market report. */
+  const GOLD=new THREE.Color(1.0,0.66,0.1);
+  MK.bell='toll';
+  function block(o){
+    if(!live()) return 'off';
+    const u=unit(); if(!u) return 'busy';
+    o=o||{}; MK.last=clock; place(u); ping(u,30,true,1.55+Math.random()*0.15,GOLD); busy(4);
+    Snd.toll(MK.bell,MK.lv);
+    land.push({t:0,at:P_C+0.55+Math.min(0.6,u.pos.distanceTo(u.to||RHOME)*0.012),c:u.pulse.c,blk:true,
+      say:{kind:'block',h:o.h||0,n:o.n||0,pool:o.pool||'',at:o.at||Date.now()}});
+    return 'played';
+  }
+  function earBlock(o){
+    if(!live()) return 'off';
+    if(!Snd.ensure()) return 'mute';
+    o=o||{}; MK.last=clock; Snd.toll(MK.bell,MK.lv);
+    later(900,()=>{ Snd.thome(MK.lv); tell({kind:'block',h:o.h||0,n:o.n||0,pool:o.pool||'',at:o.at||Date.now()}); });
+    return 'heard';
+  }
+  return{fire,trade,cascade,ear,earCascade,block,earBlock,MK,TIERS,wake(){ Snd.ensure(); },get live(){ return live(); },
     get n(){ let n=0; pool.forEach(q=>{ if(q.pulse) n++; }); return n; },
     update(dt,now){
       clock=now;
@@ -663,7 +686,7 @@ const Pings=(()=>{
       for(let i=land.length-1;i>=0;i--){ const L=land[i]; L.t+=dt; if(L.t>=L.at){
         /* the room's light changes at most about twice a second, however fast a cascade lands */
         if(now-lastFlash>=MK.flashGap){ roomFlash(L.c); FP.flash(L.c); lastFlash=now; }
-        if(L.mk){ Snd.mhome(L.side,L.big,MK.lv); if(L.say) tell(L.say); } else Snd.home();
+        if(L.mk){ Snd.mhome(L.side,L.big,MK.lv); if(L.say) tell(L.say); } else if(L.blk){ Snd.thome(MK.lv); tell(L.say); } else Snd.home();
         land.splice(i,1); } } }};
 })();
 
@@ -1136,6 +1159,14 @@ const Snd=(()=>{
     mhome(side,big,lv){ if(!ac) return; const t=ac.currentTime+0.01, pk=0.024*lv*Math.min(1.5,0.7+0.4*big);
       if(side==='buy'){ tone('sine',261.63,t,0.01,1.2,pk,[out,rev],293.66); tone('sine',392,t+0.07,0.01,1.0,pk*0.35,[rev],440); hiss(t,0.6,0.012*lv,3000,1100,[rev]); }
       else { tone('sine',261.63,t,0.01,1.3,pk,[out,rev],233.08); tone('sine',130.81,t+0.02,0.02,1.4,pk*0.6,[out,rev],116.54); hiss(t,0.7,0.014*lv,1400,320,[rev]); } },
+    /* a Bitcoin block's bell (13 Dec): three voices for the lab. toll: one low strike far off, the octave and a bell's
+       partials over it, a long tail; chime: two soft bell notes a fifth apart; gong: a deep hum that blooms, a shimmer on top */
+    toll(v,lv){ if(!ensure()) return; const t=ac.currentTime+0.01, pk=0.03*(lv||1);
+      if(v==='chime'){ [[392,0],[587.33,0.32]].forEach(([f,d],i)=>{ tone('sine',f,t+d,0.004,2.8,pk*(i?0.7:0.9),[out,rev,dl]); tone('sine',f*2.76,t+d,0.002,0.6,pk*0.18,[rev]); tone('sine',f*5.4,t+d,0.001,0.2,pk*0.06,[rev]); }); }
+      else if(v==='gong'){ tone('sine',98,t,0.25,5.5,pk*1.4,[out,rev]); tone('sine',147,t+0.05,0.3,4.2,pk*0.5,[rev]); tone('sine',196,t,0.08,3.2,pk*0.4,[rev,dl]); hiss(t+0.1,2.6,0.01*(lv||1),5200,2400,[rev]); }
+      else { tone('sine',196,t,0.006,4.6,pk*1.2,[out,rev,dl]); tone('sine',392,t,0.004,2.4,pk*0.35,[rev,dl]); tone('sine',196*2.76,t,0.002,1.1,pk*0.16,[rev]); tone('sine',196*5.4,t,0.001,0.35,pk*0.06,[rev]); tone('sine',98,t+0.03,0.12,4.8,pk*0.45,[out,rev]); } },
+    /* it lands: G and D low and soft, no glide (a block is neither a buy nor a sell) */
+    thome(lv){ if(!ac) return; const t=ac.currentTime+0.01, pk=0.022*(lv||1); tone('sine',196,t,0.02,1.6,pk,[out,rev]); tone('sine',293.66,t+0.06,0.02,1.4,pk*0.5,[rev]); hiss(t,0.7,0.01*(lv||1),2400,600,[rev]); },
     /* a cascade's floor: a low swell under the run of pings, cut by the crash */
     rumble(d,side,lv){ if(!ensure()) return; const t=ac.currentTime+0.02, pk=0.09*lv;
       const g=ac.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(pk,t+d*0.92); g.gain.exponentialRampToValueAtTime(0.0001,t+d+0.15); g.connect(out); g.connect(rev);
