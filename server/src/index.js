@@ -159,6 +159,11 @@ export class Comms extends DurableObject {
       this._sql.exec("CREATE TABLE IF NOT EXISTS mk_log (t INTEGER, sym TEXT, price REAL, oi REAL, oi1h REAL)");
       this._sql.exec("CREATE TABLE IF NOT EXISTS mk_casc (t INTEGER, sym TEXT, side TEXT, oi1h REAL, move REAL)");
       this._sql.exec("CREATE TABLE IF NOT EXISTS ch_log (t INTEGER, tps REAL, usual REAL, r REAL)");
+      /* 12 Dec: indexed by time, so the hourly clear-out and the log's "since" reads touch only the rows they need
+         (unindexed, each read every row: a free-plan day's 5M rows read were gone by midday) */
+      this._sql.exec("CREATE INDEX IF NOT EXISTS mk_log_t ON mk_log (t)");
+      this._sql.exec("CREATE INDEX IF NOT EXISTS ch_log_t ON ch_log (t)");
+      this._sql.exec("CREATE INDEX IF NOT EXISTS mk_casc_t ON mk_casc (t)");
     }
     return this._sql;
   }
@@ -176,7 +181,7 @@ export class Comms extends DurableObject {
       if (r.trades.length || r.cascade) this.cast({ t: "mkt", trades: r.trades, cascade: r.cascade });
       for (const x of r.rows) this.sql.exec("INSERT INTO mk_log VALUES (?, ?, ?, ?, ?)", now, x.sym, x.price, x.oi, x.oi1h);
       if (r.cascade) this.sql.exec("INSERT INTO mk_casc VALUES (?, ?, ?, ?, ?)", now, r.cascade.sym, r.cascade.side, r.cascade.oi, r.cascade.move);
-      if (now - (this.mkPruned || 0) > 3600e3) { this.mkPruned = now; this.sql.exec("DELETE FROM mk_log WHERE t < ?", now - 14 * 864e5); }
+      await this.prune("mk", "mk_log", now);
     } catch (e) { console.error("market:", e && e.message); }
   }
   /* ---- the Solana pulse (11 Dec 2026, src/chain.js): how busy the chain is against its last six hours ---- */
@@ -188,7 +193,7 @@ export class Comms extends DurableObject {
       this.cast({ t: "chain", r: c.r, tps: c.tps, usual: c.usual, h: c.h, at: c.at });
       const now = Date.now();
       this.sql.exec("INSERT INTO ch_log VALUES (?, ?, ?, ?)", now, c.tps, c.usual, c.r);
-      if (now - (this.chPruned || 0) > 3600e3) { this.chPruned = now; this.sql.exec("DELETE FROM ch_log WHERE t < ?", now - 14 * 864e5); }
+      await this.prune("ch", "ch_log", now);
     } catch (e) { console.error("chain:", e && e.message); }
   }
   /* ---- live space weather (12 Dec 2026, src/spacewx.js): NOAA's Kp, forecast, solar wind and x-rays ---- */
@@ -199,6 +204,14 @@ export class Comms extends DurableObject {
       this.sw = w; await this.ctx.storage.put("sw", w);
       this.cast(Object.assign({ t: "sw" }, w));
     } catch (e) { console.error("space:", e && e.message); }
+  }
+  /* the logs keep two weeks, cleared once an hour. When it last ran is kept in storage, not in memory: this object
+     sleeps between minutes (hibernation), and a memory-only mark made the "hourly" clear-out run every minute */
+  async prune(k, table, now) {
+    const key = "pruned_" + k, last = (await this.ctx.storage.get(key)) || 0;
+    if (now - last < 3600e3) return;
+    await this.ctx.storage.put(key, now);
+    this.sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - 14 * 864e5);
   }
   /* per coin: the deepest hourly open-interest falls seen, how many minutes passed the cascade line, and the cascades called */
   marketLog() {
