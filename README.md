@@ -375,6 +375,31 @@ On-chain (mainnet):
 | Candy Machine | [`C4iQzABMF4pZGF5chG4GP4vwQEddtXKhiQgiZG55jN8E`](https://solscan.io/account/C4iQzABMF4pZGF5chG4GP4vwQEddtXKhiQgiZG55jN8E) |
 | Treasury | [`JA89UrtbhWxV9C2vAYunnjxm1CniDwhQnU8ZtrfyJypx`](https://solscan.io/account/JA89UrtbhWxV9C2vAYunnjxm1CniDwhQnU8ZtrfyJypx) |
 
+### Connecting your wallet safely
+
+Rhooms asks your wallet for very little, and the page checks everything before your wallet sees it.
+
+- **Signing in is a message, not a transaction.** The text says which wallet and when, and that it costs nothing
+  and moves nothing. The page signs only that exact text, for the wallet you connected.
+- **The only transaction is the $1 mint** (with "any token", a Jupiter swap into exactly 1 USDC comes first). The
+  price and where it goes are fixed on chain by the Candy Guard, and your wallet shows the balance change before
+  you approve.
+- **Rhooms never asks for permission to spend.** No token approvals and no delegates, so nothing can be taken
+  from your wallet later.
+- **Every transaction is checked in the page first.** Before it reaches your wallet, the page reads it and allows
+  only the fee settings, the rhooms mint on the rhooms Candy Machine, Jupiter, and the standard steps that wrap SOL
+  into your own account and back. The fee must be paid by your own wallet and capped. A transaction with anything
+  else (an approval, a transfer to someone else, a different payer, a large fee) is stopped and nothing is paid.
+  `rhooms-room.html` (`vet`)
+- **The page runs only its own code.** A content security policy allows the page's own scripts (by their
+  fingerprints) and files from its own server, so injected code can't run or show you a fake transaction.
+  Rhooms loads no third-party scripts, and three.js is served from rhooms' own server. The page can't be embedded
+  in another site. `server/src/index.js` (`guard`)
+- **Sign out any time.** Click your address in the name pill, then disconnect: the sign-in is forgotten, the
+  wallet is told to disconnect, and you're back at the door.
+- **Rate limits and checks on the server.** Sign-in passes are verified in constant time, and comms names and
+  titles are kept as plain text. The routes that cost something are rate-limited per visitor.
+
 ## Live space weather
 
 Real space weather, read from NOAA's Space Weather Prediction Center (SWPC), which publishes it as open data. It is

@@ -270,6 +270,10 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 .wal:focus-visible{outline:1px solid var(--live);outline-offset:3px;border-radius:4px}
 .wal.on i{background:#5BF09A;border-color:#5BF09A;box-shadow:0 0 8px #5BF09A,0 0 2px #5BF09A}
 .wal.on b{letter-spacing:.06em;font-size:10px;color:var(--fg2)}   /* an address keeps its case (see the all-caps rule's exceptions) */
+/* 13 Dec: a click on the address offers COPY and DISCONNECT for a few seconds, then the address comes back */
+.wal.on.menu b{text-transform:uppercase!important;letter-spacing:.16em;font-size:9.5px}
+.wal-out[hidden]{display:none}
+.wal-out:hover b{color:#FF9A8A}
 .brand{display:flex;align-items:center;gap:9px;flex:none}
 .rh{width:16px;height:18px;flex:none;border:1.5px solid var(--fg2);border-top:0;
   border-radius:1px 1px 5px 5px;position:relative;opacity:.9}
@@ -1331,7 +1335,8 @@ body.asleep *{animation-play-state:paused!important}
   <div class="brand"><span class="rh"></span><span class="wordmark">rhooms</span></div>
   <div class="slug"><input id="roomName" value="peach-static" maxlength="32" spellcheck="false" autocomplete="off"
     aria-label="Room name, edit to rename" title="Rename the room"><i class="lv" aria-hidden="true"></i><span id="live" title="Rhooms online right now">1 live</span>
-    <button class="wal" id="walBtn" type="button"><i aria-hidden="true"></i><b>connect</b></button></div>
+    <button class="wal" id="walBtn" type="button"><i aria-hidden="true"></i><b>connect</b></button>
+    <button class="wal wal-out" id="walOut" type="button" hidden><b>disconnect</b></button></div>
 </div>
 <button class="glass infb" id="aboutBtn" type="button" title="What is rhooms" aria-label="What is rhooms">
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4"/><circle cx="8" cy="4.9" r=".5" fill="currentColor" stroke="none"/></svg>
@@ -3495,6 +3500,12 @@ const Wallet=(()=>{
     if(NET&&NET.ws) try{ NET.ws.close(); }catch(e){}   /* comms reconnect, this time with the (new) pass */
   }
   function connect(){ if(!busy) busy=go().finally(()=>{ busy=null; }); return busy; }
+  /* 13 Dec: sign out. The pass is forgotten here, the wallet is told to let go of this site, and comms reconnect
+     without it. The rhoom and its voyage stay in this browser; a minted rhoom's progress is also kept under it */
+  async function forget(){
+    const p=prov(); try{ if(p&&p.disconnect) await p.disconnect(); }catch(e){}
+    keep(null);
+  }
 
   /* ---- minting. The server builds the transaction (it holds the chain code and the RPC key); the wallet
      approves and sends it, through the Wallet Standard, which takes the raw bytes as they are. */
@@ -3619,7 +3630,7 @@ const Wallet=(()=>{
     await landed(sig,'the swap','not enough '+(r.symbol||'of it')+' for the swap');
     return mintOne('usdc',w=>step(w==='approve'?'approve2':w));
   }
-  return {connect,mintInfo,mint:mintOne,payToken,get pass(){ return st&&st.pass; },get state(){ return st; },
+  return {connect,forget,mintInfo,mint:mintOne,payToken,get pass(){ return st&&st.pass; },get state(){ return st; },
     get holds(){ return !!(st&&st.rhooms&&st.rhooms.length); },
     short:w=>w.slice(0,4)+'…'+w.slice(-4)};
 })();
@@ -3718,16 +3729,29 @@ const walBtn=document.getElementById('walBtn');
 function paintWal(){
   const s=Wallet.state, b=walBtn.querySelector('b');
   walBtn.classList.toggle('on',!!s); b.textContent=s?Wallet.short(s.wallet):'connect';
-  walBtn.title=s?(s.via?s.via+' · ':'')+s.wallet+' · click to copy':'connect a wallet: phantom, solflare or backpack';
-  walBtn.setAttribute('aria-label',s?'Wallet '+Wallet.short(s.wallet)+', copy the address':'Connect a wallet');
+  walBtn.title=s?(s.via?s.via+' · ':'')+s.wallet+' · click to copy or disconnect':'connect a wallet: phantom, solflare or backpack';
+  walBtn.setAttribute('aria-label',s?'Wallet '+Wallet.short(s.wallet)+', copy the address or disconnect':'Connect a wallet');
+  if(!s){ const o=document.getElementById('walOut'); if(o) o.hidden=true; walBtn.classList.remove('menu'); }
 }
 paintWal(); addEventListener('rh-wallet',paintWal);
+/* connected: the first click offers COPY · DISCONNECT for four seconds; a second click on COPY copies the address */
+const walOut=document.getElementById('walOut');
+let walMenu=0;
+function walClose(){ clearTimeout(walMenu); walMenu=0; walOut.hidden=true; walBtn.classList.remove('menu'); paintWal(); }
 walBtn.addEventListener('click',()=>{
   const s=Wallet.state;
   if(!s){ wBtn.click(); return; }
   const b=walBtn.querySelector('b');
-  (navigator.clipboard?navigator.clipboard.writeText(s.wallet):Promise.reject()).then(()=>{
-    b.textContent='copied'; setTimeout(paintWal,1200); },()=>{});
+  if(!walMenu){ walBtn.classList.add('menu'); b.textContent='copy'; walOut.hidden=false; walMenu=setTimeout(walClose,4000); return; }
+  clearTimeout(walMenu); walMenu=setTimeout(walClose,1200);
+  (navigator.clipboard?navigator.clipboard.writeText(s.wallet):Promise.reject()).then(()=>{ b.textContent='copied'; },()=>{});
+});
+walOut.addEventListener('click',async()=>{
+  /* signed out and disconnected, then back to the door: the rhoom stays in this browser, and the door asks again
+     how to come in (open it free, or connect a wallet) */
+  walClose(); walOut.disabled=walBtn.disabled=true;
+  await Wallet.forget();
+  location.replace(location.pathname+'?door');
 });
 wBtn.addEventListener('click',async()=>{
   if(Wallet.state&&!Wallet.holds){ Mint.open({done:m=>bubble({sys:m.rhoom.name+' is yours. welcome to comms',at:stamp()})}); return; }
