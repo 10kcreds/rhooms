@@ -3103,7 +3103,8 @@ const setCount=(t,n)=>{ rcount.textContent=t; if(n!=null) liveEl.textContent=n+'
 function bubble(m){
   const el=document.createElement('div');
   if(m.sys){
-    el.className='sys'; el.innerHTML='<span>'+m.sys+' · '+m.at+'</span>';
+    /* 13 Dec audit: always text, never html. Some lines carry names and titles from other rhooms */
+    el.className='sys'; const sp=document.createElement('span'); sp.textContent=m.sys+' · '+m.at; el.appendChild(sp);
   } else {
     const mine=m.who==='you';
     el.className='msg'+(mine?' mine':'');
@@ -4084,7 +4085,8 @@ function netIn(m){
   } else if(m.t==='sw'){
     /* live space weather (NOAA, read by the worker once a minute): the LIVE SPACE WEATHER row, its report, the flashes */
     try{ window.RH_SW&&window.RH_SW.take(m); }catch(e){}
-  } else if(m.t==='replaced'){
+  } else if(m.t==='replaced'||m.t==='taken'){
+    /* taken (13 Dec): the server kept the rhoom already open under this id (another tab, signed in) */
     NET.stop=true; setCount('open in another tab');
     bubble({sys:'your rhoom is open in another tab',at:stamp()});
   }

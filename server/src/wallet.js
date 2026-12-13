@@ -15,16 +15,29 @@ function b58(s) {
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 export const isWallet = w => typeof w === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w);
+const hkey = (env, use) => crypto.subtle.importKey("raw", new TextEncoder().encode(env.AUTH_SECRET), { name: "HMAC", hash: "SHA-256" }, false, [use]);
 async function hmac(env, text) {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.AUTH_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return b64u(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(text)));
+  return b64u(await crypto.subtle.sign("HMAC", await hkey(env, "sign"), new TextEncoder().encode(text)));
+}
+/* 13 Dec audit: the sign-in code is made from its own labelled text ("nonce|..."), so it can never stand in for a
+   pass's signature, and both are checked in constant time (the platform's own HMAC verify), not with !== */
+const NONCE = "nonce|";
+async function codeOk(env, text, code) {
+  const full = await hmac(env, NONCE + text), a = new TextEncoder().encode(full.slice(0, 22)), b = new TextEncoder().encode(String(code));
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+  return d === 0;
 }
 /* the pass: who, how many rhooms they held when it was made, until when; signed */
 export async function readPass(env, pass) {
   if (!env.AUTH_SECRET || typeof pass !== "string" || pass.length > 600) return null;
   const [body, mac] = pass.split(".");
-  if (!body || !mac || mac !== await hmac(env, body)) return null;
-  try { const p = JSON.parse(new TextDecoder().decode(unb64(body))); return p.exp > Date.now() ? p : null; } catch (e) { return null; }
+  if (!body || !mac) return null;
+  try {
+    const ok = await crypto.subtle.verify("HMAC", await hkey(env, "verify"), unb64(mac), new TextEncoder().encode(body));
+    if (!ok) return null;
+    const p = JSON.parse(new TextDecoder().decode(unb64(body))); return p.exp > Date.now() ? p : null;
+  } catch (e) { return null; }
 }
 /* the rhooms a wallet holds, from the RPC's asset index (DAS searchAssets: Helius and most paid RPCs have it).
    The free public RPCs refuse calls from Cloudflare, so SOLANA_RPC is a provider URL with its key: a secret */
@@ -60,7 +73,7 @@ export async function auth(req, env, url) {
     if (!isWallet(w)) return ajson({ error: "bad wallet" }, 400);
     const at = new Date().toISOString(), body = w + "|" + at;
     const msg = "rhooms · sign in\n\nThis proves you hold this wallet. It costs nothing and moves nothing.\n\nwallet: " + w +
-      "\nissued: " + at + "\ncode: " + (await hmac(env, body)).slice(0, 22);
+      "\nissued: " + at + "\ncode: " + (await hmac(env, NONCE + body)).slice(0, 22);
     return ajson({ msg });
   }
   /* 2. the signed message back: check it, look the wallet up, hand over a pass */
@@ -69,7 +82,7 @@ export async function auth(req, env, url) {
     const { wallet, msg, sig } = b || {};
     if (!isWallet(wallet) || typeof msg !== "string" || msg.length > 400 || typeof sig !== "string") return ajson({ error: "bad request" }, 400);
     const m = /\nwallet: (\S+)\nissued: (\S+)\ncode: (\S+)$/.exec(msg);
-    if (!m || m[1] !== wallet || m[3] !== (await hmac(env, wallet + "|" + m[2])).slice(0, 22)) return ajson({ error: "that message was not from here" }, 400);
+    if (!m || m[1] !== wallet || !(await codeOk(env, wallet + "|" + m[2], m[3]))) return ajson({ error: "that message was not from here" }, 400);
     if (Date.now() - Date.parse(m[2]) > NONCE_MIN * 60000) return ajson({ error: "that took too long, try again" }, 400);
     try {
       const key = await crypto.subtle.importKey("raw", b58(wallet), { name: "Ed25519" }, false, ["verify"]);

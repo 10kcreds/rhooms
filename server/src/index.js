@@ -16,9 +16,26 @@ import { readNets, netsView } from "./nets.js";
 
 let PAGE_TAG = null, PAGE_GZ = null, PAGE_RAW = null;
 
+/* 13 Dec audit: a per-visitor limit on the routes that cost something. COST: the ones that spend the paid
+   CoinGecko and Solana RPC allowances (paying with any token, the mint, signing in). HOT: the ones that wake a
+   Durable Object (the free plan counts its requests and rows read per day). A browser using the app normally
+   never gets near either; a script calling them in a loop is told to slow down (429) */
+function limited(req, env, url) {
+  const p = url.pathname, post = req.method === "POST";
+  const cost = p.startsWith("/pay/") || p === "/mint/tx" || p === "/auth/verify" || p === "/auth/refresh";
+  const hot = p === "/market" || p === "/reaches" || p === "/titans" || p.startsWith("/save/") || (p === "/beacons" && post) || /^\/rhoom\/\d+\.json$/.test(p);
+  const rl = cost ? env.RL_COST : hot ? env.RL_HOT : null;
+  if (!rl) return null;
+  const ip = req.headers.get("cf-connecting-ip") || "anon";
+  return rl.limit({ key: (cost ? "c:" : "h:") + ip }).then(r => r && r.success === false
+    ? new Response(JSON.stringify({ error: "too many requests, slow down a little" }), { status: 429, headers: { "content-type": "application/json", "retry-after": "60" } })
+    : null).catch(() => null);
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    { const no = await limited(req, env, url); if (no) return no; }
     /* space weather: the market's mood, from Coingecko, for the sky */
     if (url.pathname === "/weather") return weather(req, env, ctx);
     /* the old disposable rooms: any link to one, or to /new, now opens your own rhoom */
@@ -80,6 +97,9 @@ export default {
 };
 
 const clean = (s, n) => String(s || "").replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+/* 13 Dec audit: a name or a titan's title can never carry markup (the page shows text, but a line in comms once
+   went in as html: see bubble() in the page). Chat text itself is shown as text and kept as typed */
+const plain = (s, n) => clean(s, n).replace(/[<>"'`&\\]/g, "");
 const hueOf = (h, d) => { const v = Number(h); return v >= 0 && v < 360 ? Math.round(v) : (d == null ? 0 : d); };
 
 /* ============================================================ comms
@@ -101,10 +121,10 @@ export class Comms extends DurableObject {
 
   async fetch(req) {
     const path = new URL(req.url).pathname;
-    if (path === "/market") return this.marketLog();
+    if (path === "/market") return await this.marketLog();
     /* from Reaches only (the worker never sends /titan here): a titan's first rhoom, told to everyone */
     if (path === "/titan" && req.method === "POST") {
-      try { const m = await req.json(); this.cast({ t: "titan", num: m.num || 0, name: m.name || "", title: m.title || "" }); } catch (e) {}
+      try { const m = await req.json(); this.cast({ t: "titan", num: +m.num || 0, name: plain(m.name, 32), title: plain(m.title, 40) }); } catch (e) {}
       return new Response("ok");
     }
     if (req.headers.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
@@ -227,25 +247,49 @@ export class Comms extends DurableObject {
     await this.ctx.storage.put(key, now);
     this.sql.exec(`DELETE FROM ${table} WHERE t < ?`, now - 14 * 864e5);
   }
+  /* 13 Dec audit: /market is public, and working it out reads about 45,000 rows (a week of minutes). Asked for over
+     and over it could spend the free plan's 5M rows a day and stop comms, so the week's part is worked out at most
+     every 6 hours and the day's part every 15 minutes; everything in between is one stored copy (one row) */
+  async marketLog() {
+    const st = this.ctx.storage, now = Date.now();
+    let W = await st.get("mlogW"), D = await st.get("mlogD");
+    if (!W || now - W.at > 6 * 3600e3) { W = Object.assign({ at: now }, this.marketWeek()); await st.put("mlogW", W); }
+    if (!D || now - D.at > 15 * 60e3) { D = Object.assign({ at: now }, this.marketDay()); await st.put("mlogD", D); }
+    return new Response(JSON.stringify({ week: W.per, today: D.today, cascades: D.casc, chain: { last: D.last, days: W.days }, at: { week: W.at, day: D.at } }),
+      { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } });
+  }
+  marketDay() {
+    const day = Date.now() - 864e5;
+    return {
+      today: this.sql.exec("SELECT sym, MIN(oi1h) AS deepest FROM mk_log WHERE t > ? GROUP BY sym", day).toArray(),
+      casc: this.sql.exec("SELECT t, sym, side, oi1h, move FROM mk_casc ORDER BY t DESC LIMIT 50").toArray(),
+      last: this.sql.exec("SELECT t, tps, usual, r FROM ch_log ORDER BY t DESC LIMIT 1").toArray()[0] || null
+    };
+  }
   /* per coin: the deepest hourly open-interest falls seen, how many minutes passed the cascade line, and the cascades called */
-  marketLog() {
-    const day = Date.now() - 864e5, week = Date.now() - 7 * 864e5;
+  marketWeek() {
+    const week = Date.now() - 7 * 864e5;
     const per = this.sql.exec("SELECT sym, COUNT(*) AS minutes, MIN(oi1h) AS deepest, SUM(CASE WHEN oi1h <= -1.5 THEN 1 ELSE 0 END) AS past_line, MAX(t) AS last FROM mk_log WHERE t > ? GROUP BY sym", week).toArray();
-    const today = this.sql.exec("SELECT sym, MIN(oi1h) AS deepest FROM mk_log WHERE t > ? GROUP BY sym", day).toArray();
-    const casc = this.sql.exec("SELECT t, sym, side, oi1h, move FROM mk_casc ORDER BY t DESC LIMIT 50").toArray();
-    /* the Solana pulse: the last reading, and per day the busiest ratio and the minutes past the wave line (1.3x) */
-    const chain = {
-      last: this.sql.exec("SELECT t, tps, usual, r FROM ch_log ORDER BY t DESC LIMIT 1").toArray()[0] || null,
+    /* the Solana pulse: per day the busiest ratio and the minutes past the wave line (1.3x) */
+    return { per,
       days: this.sql.exec("SELECT CAST(t / 86400000 AS INTEGER) AS day, COUNT(*) AS minutes, MAX(r) AS busiest, SUM(CASE WHEN r >= 1.3 THEN 1 ELSE 0 END) AS past_wave, ROUND(AVG(tps)) AS avg_tps FROM ch_log WHERE t > ? GROUP BY day ORDER BY day DESC", week).toArray()
     };
-    return new Response(JSON.stringify({ week: per, today, cascades: casc, chain }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
 
-  /* who may talk: a rhoom holder, shown by the pass the wallet sign-in gave them (OPEN_CHAT=1 lets anyone, for testing) */
-  async canTalk(hello) {
-    if (this.env.OPEN_CHAT === "1") return true;
-    const p = await readPass(this.env, hello.pass);
-    return !!(p && p.n > 0);
+  /* who may talk: a rhoom holder. The pass says which wallet (from the sign-in); 13 Dec audit: the chain is asked
+     whether it still holds a rhoom (kept 5 minutes per wallet), so a rhoom sold on stops talking. If the chain can't
+     be reached, the pass alone decides, as before. OPEN_CHAT=1 lets anyone, for testing. Returns { talk, w } */
+  async whoIs(hello) {
+    const p = await readPass(this.env, hello.pass), w = p && isWallet(p.w) ? p.w : "";
+    if (this.env.OPEN_CHAT === "1") return { talk: true, w };
+    if (!w || !(p.n > 0)) return { talk: false, w };
+    const c = this.held || (this.held = new Map()), now = Date.now();
+    let h = c.get(w);
+    if (!h || now - h.at > 5 * 60e3) {
+      try { h = { at: now, n: (await rhoomsOf(this.env, w)).length }; c.set(w, h); if (c.size > 2000) c.delete(c.keys().next().value); }
+      catch (e) { h = { at: now - 4 * 60e3, n: p.n }; }   /* chain unreachable: trust the pass, ask again in a minute */
+    }
+    return { talk: h.n > 0, w };
   }
 
   async webSocketMessage(ws, raw) {
@@ -256,12 +300,19 @@ export class Comms extends DurableObject {
     if (msg.t === "hello") {
       const id = String(msg.me || "");
       if (!/^[a-z0-9]{8,24}$/.test(id)) return ws.close(4002, "bad id");
-      /* the same rhoom in a second tab takes over from the first */
+      const who = await this.whoIs(msg);
+      /* the same rhoom in a second tab takes over from the first. 13 Dec audit: a rhoom's id shows on its chat lines,
+         so a takeover of a signed-in rhoom needs the same wallet; anyone else using its id is turned away instead */
+      for (const o of this.ctx.getWebSockets()) {
+        const b = this.at(o);
+        if (o === ws || !b || b.id !== id) continue;
+        if (b.w && b.w !== who.w) { this.send(ws, { t: "taken" }); try { ws.close(4003, "taken"); } catch (e) {} return; }
+      }
       for (const o of this.ctx.getWebSockets()) {
         const b = this.at(o);
         if (o !== ws && b && b.id === id) { this.send(o, { t: "replaced" }); try { o.close(4001, "replaced"); } catch (e) {} }
       }
-      const me = { id, name: clean(msg.name, 32) || "rhoom", hue: hueOf(msg.hue), talk: await this.canTalk(msg) };
+      const me = { id, name: clean(msg.name, 32) || "rhoom", hue: hueOf(msg.hue), talk: who.talk, w: who.w };
       ws.serializeAttachment(me);
       this.send(ws, { t: "welcome", you: id, talk: me.talk, log: await this.load(), online: this.online() });
       await this.recount();   /* and, with someone online, the market's minute starts if it had stopped */
@@ -286,8 +337,10 @@ export class Comms extends DurableObject {
       if (!a.talk) return this.send(ws, { t: "mute" });
       const text = clean(msg.text, 240); if (!text) return;
       const now = Date.now();
-      if (now - (this.last.get(a.id) || 0) < GAP) return this.send(ws, { t: "slow" });
-      this.last.set(a.id, now);
+      /* one line every two seconds per wallet (13 Dec audit: was per socket, so more sockets meant more lines) */
+      const k = a.w || a.id;
+      if (now - (this.last.get(k) || 0) < GAP) return this.send(ws, { t: "slow" });
+      this.last.set(k, now); if (this.last.size > 5000) this.last.delete(this.last.keys().next().value);
       const m = { who: a.id, name: a.name, hue: a.hue, text, ts: now };
       const log = await this.load();
       log.push(m); if (log.length > KEEP) log.splice(0, log.length - KEEP);
@@ -408,13 +461,20 @@ export class Reaches extends DurableObject {
     let b; try { b = await req.json(); } catch (e) { return json({ error: "bad json" }, 400); }
     if (!b || !/^[a-z0-9]{12,24}$/.test(b.id || "") || !/^[0-9a-f]{32}$/.test(b.key || "")) return json({ error: "bad id" }, 400);
     const kh = await hash(b.key);
-    const old = [...this.sql.exec("SELECT * FROM reach WHERE id = ?", b.id)][0];
+    let old = [...this.sql.exec("SELECT * FROM reach WHERE id = ?", b.id)][0];
     if (old && old.kh !== kh) return json({ error: "not yours" }, 403);
     if (b.off) { if (old) this.sql.exec("DELETE FROM reach WHERE id = ?", b.id); return json({ ok: true, off: true }); }
     const o = await this.ownerOf(b), w = o ? o.w : "";
     if (!w) return json({ error: "only minted rhooms reach the far reaches" }, 403);
+    /* 13 Dec audit: one place on the chart per wallet. A new id from the same wallet (a cleared browser, another
+       device) takes over its old entry and carries on from it, speed limits and all, instead of adding a second */
+    const mineRows = [...this.sql.exec("SELECT * FROM reach WHERE w = ? AND id != ? ORDER BY ly DESC", w, b.id)];
+    if (mineRows.length) {
+      if (!old) old = mineRows[0];
+      this.sql.exec("DELETE FROM reach WHERE w = ? AND id != ?", w, b.id);
+    }
 
-    const name = clean(b.name, 32), hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
+    const name = plain(b.name, 32), hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
     if (!name || !fin(b.ly, 0, 1e6) || !fin(b.min, 0, 1e8)) return json({ error: "bad numbers" }, 400);
     let route = Array.isArray(b.route) ? b.route.slice(0, 48) : [];
     route = route.filter(p => Array.isArray(p) && fin(p[0], -1e5, 1e5) && fin(p[1], -1e5, 1e5))
@@ -428,13 +488,20 @@ export class Reaches extends DurableObject {
       ly = Math.min(ly, old.ly + mins * LYMIN * 1.1 + Math.min(0.3, mins * 0.01));
       min = Math.min(min, old.min + mins * 1.1 + Math.min(15, mins * 0.5));
     } else {
-      ly = Math.min(ly, FIRST_CAP); min = Math.min(min, FIRST_CAP / LYMIN * 1.1);
+      /* 13 Dec audit: a first report can't claim more than the rhoom's own saved progress shows (was up to 200 ly
+         at once). With no save yet, a little: about one long trip's worth */
+      this.ensureSave();
+      const sv = o.rn ? [...this.sql.exec("SELECT focus, sum FROM save WHERE n = ?", o.rn)][0] : null;
+      let capLy = 2, capMin = 120;
+      if (sv) { let sm = {}; try { sm = JSON.parse(sv.sum || "{}") || {}; } catch (e) {}
+        capLy = Math.max(2, (+sm.ly || 0) + 0.5); capMin = Math.max(120, (+sv.focus || 0) + 30); }
+      ly = Math.min(ly, FIRST_CAP, capLy); min = Math.min(min, FIRST_CAP / LYMIN * 1.1, capMin);
     }
     ly = Math.round(ly * 100) / 100; min = Math.round(min);
     this.sql.exec(`INSERT INTO reach (id, kh, name, hex, ly, min, route, first, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET name = excluded.name, hex = excluded.hex, ly = excluded.ly, min = excluded.min,
       route = excluded.route, at = excluded.at`,
-      b.id, kh, name, hex, ly, min, JSON.stringify(route), old ? old.first : now, now);
+      b.id, kh, name, hex, ly, min, JSON.stringify(route), old ? old.first : now, now);   /* old may be this wallet's earlier entry */
     this.sql.exec("UPDATE reach SET w = ?, rn = CASE WHEN ? > 0 THEN ? ELSE rn END WHERE id = ?", w, o.rn, o.rn, b.id);
     return json({ ok: true, ly, h: Math.round(min / 60) });
   }
@@ -470,21 +537,22 @@ export class Reaches extends DurableObject {
     if (!w) return json({ error: "only minted rhooms claim titans" }, 403);
     const r = [...this.sql.exec("SELECT kh FROM reach WHERE id = ?", b.id)][0] || [...this.sql.exec("SELECT kh FROM titan WHERE id = ? LIMIT 1", b.id)][0];
     if (r && r.kh !== kh) return json({ error: "not yours" }, 403);
-    const name = clean(b.name, 32), hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
+    const name = plain(b.name, 32), hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
     if (!name) return json({ error: "bad name" }, 400);
     const now = Date.now();
     /* a renamed rhoom shows its new name on every titan it has reached */
     this.sql.exec("UPDATE titan SET name = ?, hex = ? WHERE id = ?", name, hex, b.id);
     const had = [...this.sql.exec("SELECT at FROM titan WHERE place = ? AND id = ?", b.place, b.id)][0];
     if (!had) {
-      const last = [...this.sql.exec("SELECT MAX(at) AS at FROM titan WHERE id = ?", b.id)][0];
+      /* 13 Dec audit: the shortest trip between two titans is held per wallet, not per id (a wallet could make ids) */
+      const last = [...this.sql.exec("SELECT MAX(at) AS at FROM titan WHERE id = ? OR w = ?", b.id, w)][0];
       if (last && last.at && now - last.at < TITAN_GAP) return json({ error: "too soon" }, 429);
       this.sql.exec("INSERT INTO titan (place, id, kh, name, hex, at, w) VALUES (?, ?, ?, ?, ?, ?, ?)", b.place, b.id, kh, name, hex, now, w);
     }
     const out = Object.assign(this.titanList(b.place, b.id), { fresh: !had });
     /* 11 Dec: the first rhoom on a titan is told to every open rhoom, in the chat */
     if (!had && out.you === 1) {
-      const msg = { num: own.rn || 0, name, title: clean(b.title, 40) };
+      const msg = { num: own.rn || 0, name, title: plain(b.title, 40) };
       try { await this.env.COMMS.get(this.env.COMMS.idFromName("all")).fetch("https://comms/titan", { method: "POST", body: JSON.stringify(msg) }); } catch (e) {}
     }
     return json(out);
@@ -563,7 +631,7 @@ export class Reaches extends DurableObject {
     if (b.off) { if (old) this.sql.exec("DELETE FROM beacon WHERE id = ?", b.id); return cjson({ ok: true, off: true }); }
     const w = await this.owner(b);
     if (!w) return cjson({ error: "only minted rhooms are heard" }, 403);
-    const name = clean(b.name, 32) || "a rhoom", hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
+    const name = plain(b.name, 32) || "a rhoom", hex = /^#[0-9a-f]{6}$/i.test(b.hex || "") ? b.hex.toLowerCase() : "#ffb070";
     if (!fin(b.x, -1e6, 1e6) || !fin(b.y, -1e6, 1e6)) return cjson({ error: "bad numbers" }, 400);
     let x = b.x, y = b.y, held = false;
     if (old) {
