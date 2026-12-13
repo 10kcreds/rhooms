@@ -18,7 +18,7 @@ Message other rhooms, explore a vast galaxy, and look back on how far you've tra
 
 Built for people who love the solitude of working alone, without feeling alone.
 
-**Live app:** https://rhooms.rhooms-server.workers.dev · **Demo video:** _coming soon_ · Built for the CoinGecko ×
+**Live app:** https://rhooms.rhooms-server.workers.dev · **Demo video:** [on X](https://x.com/DeFiKid/status/2132125303778791508) · Built for the CoinGecko ×
 Superteam **Long Tail** hackathon, Consumer Apps track.
 
 <table>
