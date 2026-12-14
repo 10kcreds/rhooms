@@ -25,3 +25,5 @@ Rhooms Logo.html
 HANDOVER.md
 # the full-size Coingecko logo files (the page uses the small copies in assets/)
 CG_LOGO/
+# lab-only kits (perspective lab, 14 Dec)
+labkit/

@@ -56,7 +56,7 @@ Rhooms runs in your browser with nothing to install: deliberately light and mini
 - **Solana.** Wallet sign-in and minting run on Solana: fast, reliable and cheap. Signing in is free, and a rhoom
   costs $1 to mint. The chain's own activity also moves the stars in the sky.
 - **CoinGecko.** CoinGecko's API prices the mint, so you can pay with whichever Solana token you hold. It also makes
-  the room market reactive: the galaxy's colours and auroras follow live crypto prices, and big BTC, ETH and SOL
+  the rhoom market reactive: the galaxy's colours and auroras follow live crypto prices, and big BTC, ETH and SOL
   trades fly into your rhoom as green and red pings of light and sound.
 
 ## How it works
@@ -90,7 +90,7 @@ Everything that reacts:
 | **Market weather** | The galaxy's colours follow the market. Calm navy when prices are steady; green, blue and violet auroras as the market rises; red, with the galaxy darkening, as it falls. | BTC, ETH and SOL prices (CoinGecko), read every 5 minutes |
 | **Live market conditions** | The readout in the corner (`LIVE MARKET CONDITIONS VOLATILE ↓`) opens a short report: the market's state in plain words, BTC, ETH and SOL with their moves, and the total market cap. Below it, a NETWORKS block: Solana's transactions per second, Bitcoin's next-block fee and Ethereum's gas, each against its own last six hours (QUIET, STEADY, BUSY or FRENZY), with those hours drawn as a small line. | The same reading; Solana's own RPC, mempool.space and Etherscan, every minute |
 | **Market pings** | Big BTC, ETH and SOL trades fly into the rhoom as lights and soft tones: green for a buy, red for a sell, bigger trades brighter and longer. Each is typed into a short list in the corner with its size and how long ago it happened. | On-chain trades (CoinGecko), read every minute |
-| **Cascades** | When leveraged traders are wiped out, a long run of pings sweeps through the room, a low rumble builds, and the sky breaks into a storm. The line in the corner counts up the dollars wiped. | Open interest across the derivatives market (CoinGecko), every minute |
+| **Cascades** | When leveraged traders are wiped out, a long run of pings sweeps through the rhoom, a low rumble builds, and the sky breaks into a storm. The line in the corner counts up the dollars wiped. | Open interest across the derivatives market (CoinGecko), every minute |
 | **Live space weather** | A second readout under it (`LIVE SPACE WEATHER QUIET · KP 1.0`, or `G2 STORM · KP 6.3` in a geomagnetic storm) opens a space weather report: the Kp index now in plain words, Kp for the past two days and NOAA's three-day forecast, the solar wind and the sun's X-rays over the last day, and NOAA's storm scales. | NOAA's Space Weather Prediction Center, read every minute |
 | **Storm flashes** | When the market is volatile and Earth's magnetic field is at least active (Kp 4), the aurora flashes from within: silent and intermittent, mostly far and faint, coming more often and closer the stronger the geomagnetic storm. | The market reading and NOAA's Kp, together |
 | **Bitcoin blocks** | About every ten minutes, when Bitcoin finds a block, one gold ping breathes out and lands in the rhoom with its own low bell, and a line is typed in the corner: `BLOCK ◆ 979,961 BTC · 4,565 TX · VIABTC`. Gold is only ever a block; the room's own random pings stay magenta, cyan and violet. | New blocks (mempool.space), checked every minute |
@@ -110,14 +110,16 @@ off for anyone who would rather not have them. How each one reads its data is se
 
 ## What was built from 1 Dec (for the hackathon)
 
-While I was building rhooms, the CoinGecko × Superteam Long Tail hackathon gave me the idea to open it up to others:
-a saved space for your progress and a shared chat, with the blockchain as the key to get in. Connect your wallet and
-your rhoom opens on any device.
+While I was building rhooms, the CoinGecko × Superteam Long Tail hackathon gave me two ideas. The first was to open
+it up to others: a saved space for your progress and a shared chat, with the blockchain as the key to get in. Connect
+your wallet and your rhoom opens on any device. Until then, a rhoom lived only in your browser: clear it and your
+progress was gone. A normal login would have meant collecting emails. A wallet and a $1 mint solve both: they prove
+the rhoom is yours, with nothing to sign up for.
 
-Until then, a rhoom lived only in your browser: clear it and your progress was gone. A normal login would have meant
-collecting emails. A wallet and a $1 mint solve both: they prove the rhoom is yours, with nothing to sign up for.
+The second was to let CoinGecko's API power the ambience, bringing the live market into the rhoom through what you
+see and hear. The rhoom's ambient sky and sound were a natural pairing for CoinGecko's comprehensive market data.
 
-Rhooms itself (the room, the galaxy voyages, the sound) existed before 1 Dec. Cloudflare's deploy history shows the
+Rhooms itself (the rhoom, the galaxy voyages, the sound) existed before 1 Dec. Cloudflare's deploy history shows the
 last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no wallet or Solana code. Everything below is new, and lives in its own files:
 
 - **Wallet sign-in** (from 3 Dec): sign a message with Phantom, Solflare or Backpack; free, moves nothing.
@@ -128,7 +130,7 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
   treasury, 0% royalties. `chain/`, `server/src/mint.js`
 - **Pay with any token** (9 Dec): pay the $1 in any Solana token: priced and checked with CoinGecko, swapped to
   exactly 1 USDC through Jupiter, then minted. `server/src/pay.js`
-- **Rhoom save**: a minted rhoom's progress (log, room, sound) is kept under its number on the server, so it
+- **Rhoom save**: a minted rhoom's progress (log, rhoom, sound) is kept under its number on the server, so it
   opens with everything on any device once the wallet is connected. `server/src/index.js` (Reaches, `/save/`)
 - **Market weather**: the sky reads the crypto market live from CoinGecko, as ambience and as a quiet
   market report (see below). `server/src/weather.js`, `server/src/index.js` (Reaches, `wx`), `rhooms-room.html`
@@ -235,7 +237,7 @@ a trading signal.
    | restless | 0.34 to 0.67 | about 1.2% in an hour, or swings twice their usual size |
    | volatile | 0.67 and above | about 2.7% in an hour, or swings 2.75 times their usual size |
 
-The room turns mood and energy into sky. Aurora strength rises with energy, starting a little before "restless"
+The rhoom turns mood and energy into sky. Aurora strength rises with energy, starting a little before "restless"
 (energy 0.22), so the sky hints at activity before the label changes. Mood picks the colours and how far the
 galaxy darkens.
 
@@ -252,11 +254,11 @@ the weather report.
 
 ### 3. Market pings: big trades and cascades
 
-The market weather moves slowly, over minutes and hours. The market's sharp moments come into the room as they happen.
+The market weather moves slowly, over minutes and hours. The market's sharp moments come into the rhoom as they happen.
 A big buy of BTC, ETH or SOL flies into your rhoom as a strong green light, its note gliding up; a big sell comes in
 red, its note gliding down. Each one is typed into a short list above the LIVE MARKET CONDITIONS readout: `BUY ▲ $250K BTC 40S
 AGO`. The list keeps five lines at full strength, fades the next three and lets the rest go. The bigger the trade,
-the bigger the light and the deeper the sound. Pings come on journeys too, and the room's own random pings keep
+the bigger the light and the deeper the sound. Pings come on journeys too, and the rhoom's own random pings keep
 playing alongside in other colours, so the two are easy to tell apart.
 
 The sound matters as much as the light. While I work, I can hear when something big is happening in the market,
@@ -265,7 +267,7 @@ just know when a lot is going on. Rhooms follows that idea, made calm enough to 
 session I'm in another tab, so when the rhoom's tab is hidden the pings keep coming by ear alone: the same glides and
 cascades, no light, and the lines are waiting in the corner when I come back.
 
-When leveraged positions are wiped out across the market, a **cascade** sweeps through the room: a long run of
+When leveraged positions are wiped out across the market, a **cascade** sweeps through the rhoom: a long run of
 pings, a rumble that builds, a crash of light, and the sky thrown into a storm for a couple of minutes. One line
 tells it: `CASCADE ▼ BTC LONGS LIQUIDATED OI −2.1% 1H $750M WIPED` (or `SQUEEZE ▲`, when it is shorts being wiped
 out as the price runs up). The dollar figure counts up as the pings land: it is how much open interest left the
@@ -464,7 +466,7 @@ cp .env.example .dev.vars   # optional: fill in the keys you have (see below)
 npm run dev                 # copies the page into public/, then starts the worker
 ```
 
-Open http://localhost:8787 and choose **open a rhoom**. The room, the galaxy, journeys, sound and the log all work
+Open http://localhost:8787 and choose **open a rhoom**. The rhoom, the galaxy, journeys, sound and the log all work
 with no keys at all. Each key in `.dev.vars` switches on more:
 
 | Key | Switches on |
