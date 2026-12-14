@@ -14,8 +14,11 @@
 
    Cascades: /derivatives/underlyings, per coin: open interest (every leveraged futures position open, in dollars)
    and its change over the last hour. Liquidations force positions shut, so open interest falls fast while the price
-   runs. A cascade is a coin whose open interest has fallen 1.5% or more in the hour while its price moved 1% or more
-   the same hour: price down, longs liquidated; price up, shorts. Then that coin rests 3 hours.
+   runs. Open interest is in dollars, so a falling price alone shrinks it with nobody closing anything (14 Dec: an ETH
+   drop of 3.2% read as a -1.9% "cascade" while positions had grown 1.3%). So the price is taken out first: open
+   interest in coins (positions) = (1 + its dollar change) / (1 + the price change) - 1. A cascade is a coin whose
+   positions have fallen 1.5% or more in the hour while its price moved 1% or more the same hour: price down, longs
+   closing fast; price up, shorts. Then that coin rests 3 hours.
 
    Budget, every minute: 4 trade calls + 1 derivatives call = 5 credits a minute, ~223k a month at most
    (only while someone is online). On CoinGecko's free Demo plan: raise EVERY_MS to 30 minutes and keep one source. */
@@ -127,11 +130,14 @@ export async function readMarket(env, st, wxCoins) {
     let move = back ? (price / back - 1) * 100 : null;
     if (move == null && wxCoins) { const c = wxCoins.find(c => c.sym === sym); if (c && isFinite(c.h1)) move = c.h1; }
     if (move == null || !isFinite(oi1h)) continue;
-    if (oi1h <= OI_DROP && Math.abs(move) >= PX_MOVE && now - (st.rest[sym] || 0) >= REST_MS && !cascade) {
+    /* positions: open interest in coins, the price's own effect on the dollar figure taken out */
+    const pos = ((1 + oi1h / 100) / (1 + move / 100) - 1) * 100;
+    if (pos <= OI_DROP && Math.abs(move) >= PX_MOVE && now - (st.rest[sym] || 0) >= REST_MS && !cascade) {
       st.rest[sym] = now;
-      /* the dollars wiped: open interest is in dollars, and it fell oi1h% in the hour: before - now = now * -oi1h / (100 + oi1h) */
-      const oiNow = Number(r.open_interest) || 0, usd = oiNow > 0 ? Math.round(oiNow * -oi1h / (100 + oi1h)) : 0;
-      cascade = { sym, side: move < 0 ? "sell" : "buy", oi: Math.round(oi1h * 10) / 10, move: Math.round(move * 10) / 10, usd, at: now };
+      /* the dollars closed: the coins that left positions in the hour, at today's price. Positions now are worth oiNow,
+         and fell pos%: closed = now * -pos / (100 + pos) */
+      const oiNow = Number(r.open_interest) || 0, usd = oiNow > 0 ? Math.round(oiNow * -pos / (100 + pos)) : 0;
+      cascade = { sym, side: move < 0 ? "sell" : "buy", oi: Math.round(pos * 10) / 10, oiUsd: Math.round(oi1h * 10) / 10, move: Math.round(move * 10) / 10, usd, at: now };
     }
   }
   return { trades: fresh, cascade, rows };

@@ -7199,7 +7199,7 @@ function boot(THREE){
     const word=e=>e<0.34?'calm':e<0.67?'restless':'storm', arrow=m=>m>0.2?'↑':m<-0.2?'↓':'→';
     /* 12 Dec: the market's top level reads VOLATILE, so "storm" is kept for the space weather (the key stays "storm") */
     const MKT={calm:'calm',restless:'restless',storm:'volatile'};
-    /* a surge: a liquidation cascade (market pings, kit/voyage.js) throws the sky into a storm at once, holds it, then lets it go */
+    /* a surge: a cascade of leveraged positions closing (market pings, kit/voyage.js) throws the sky into a storm at once, holds it, then lets it go */
     window.RH_WX_SURGE=(m,e,secs)=>{ if(ON) st.surge={m,e,at:performance.now()/1000,dur:secs||120}; };
     function tick(dt,t){
       if(!ON) return;
@@ -8717,19 +8717,19 @@ function boot(THREE){
       type(parts);
     } else if(d.kind==='cascade'){
       const row=line(d.side,'casc'), c=document.createElement('i'), I=d.info||{};
-      const parts=[[span(row,'b'),d.side==='sell'?'cascade ▼':'squeeze ▲'],[span(row,'u'),(I.sym?I.sym+' ':'')+(d.side==='sell'?'longs liquidated':'shorts liquidated')]];
-      /* a real one says how far open interest fell in the hour */
+      const parts=[[span(row,'b'),d.side==='sell'?'cascade ▼':'squeeze ▲'],[span(row,'u'),(I.sym?I.sym+' ':'')+(d.side==='sell'?'longs closing fast':'shorts closing fast')]];
+      /* a real one says how far open interest fell in the hour: counted in coins (positions), the price's own effect taken out (14 Dec) */
       if(isFinite(I.oi)){ const o=span(row,'u'); o.className='oi'; parts.push([o,'oi '+(I.oi<0?'−':'+')+Math.abs(I.oi).toFixed(1)+'% 1h']); }
       type(parts); row.appendChild(c); casc={row,c,n:0,N:d.n||22,usd:I.usd>0?I.usd:0};
     } else if(d.kind==='hit'&&casc){
-      /* the dollars wiped build up as the pings land, to the full figure on the last (a cascade with no figure says nothing) */
-      casc.n++; if(casc.usd) casc.c.textContent=money(casc.usd*Math.min(1,casc.n/casc.N))+' wiped'; casc.row.classList.remove('hit'); void casc.row.offsetWidth; casc.row.classList.add('hit');
+      /* the dollars of positions closed build up as the pings land, to the full figure on the last (a cascade with no figure says nothing) */
+      casc.n++; if(casc.usd) casc.c.textContent=money(casc.usd*Math.min(1,casc.n/casc.N))+' closed'; casc.row.classList.remove('hit'); void casc.row.offsetWidth; casc.row.classList.add('hit');
     } else if(d.kind==='block'){
       /* a Bitcoin block: its height, how many transactions it carried, who mined it, how long ago */
       const row=line('blk'), parts=[[span(row,'i'),'block ◆'],[span(row,'b'),d.h?d.h.toLocaleString('en-US'):'btc'],[span(row,'u'),'btc'+(d.n?' · '+d.n.toLocaleString('en-US')+' tx':'')+(d.pool?' · '+d.pool:'')]];
       const ag=span(row,'u'); ag.className='ago'; row._at=d.at||Date.now(); parts.push([ag,ago(row._at)]);
       type(parts);
-    } else if(d.kind==='crash'&&casc){ if(casc.usd) casc.c.textContent=money(casc.usd)+' wiped'; casc=null; }   /* the break: the full figure */
+    } else if(d.kind==='crash'&&casc){ if(casc.usd) casc.c.textContent=money(casc.usd)+' closed'; casc=null; }   /* the break: the full figure */
   });
 })();
 </script>

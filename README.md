@@ -10,7 +10,7 @@ and fine-tune it all with the built-in sound mixer. My background in music shape
 taste, with my soul in it.
 
 I'm also a trader, so rhooms doubles as a quick market read that I can watch and listen to. Its visuals and sound
-cues carry price moves and liquidation cascades (from CoinGecko), Solana's transactions per second (from the chain
+cues carry price moves and leverage cascades (from CoinGecko), Solana's transactions per second (from the chain
 itself), Bitcoin's blocks and fees and Ethereum's gas, and even space weather (from NOAA's Space Weather Prediction
 Center), so I stay informed without leaving my work.
 
@@ -90,7 +90,7 @@ Everything that reacts:
 | **Market weather** | The galaxy's colours follow the market. Calm navy when prices are steady; green, blue and violet auroras as the market rises; red, with the galaxy darkening, as it falls. | BTC, ETH and SOL prices (CoinGecko), read every 5 minutes |
 | **Live market conditions** | The readout in the corner (`LIVE MARKET CONDITIONS VOLATILE ↓`) opens a short report: the market's state in plain words, BTC, ETH and SOL with their moves, and the total market cap. Below it, a NETWORKS block: Solana's transactions per second, Bitcoin's next-block fee and Ethereum's gas, each against its own last six hours (QUIET, STEADY, BUSY or FRENZY), with those hours drawn as a small line. | The same reading; Solana's own RPC, mempool.space and Etherscan, every minute |
 | **Market pings** | Big BTC, ETH and SOL trades fly into the rhoom as lights and soft tones: green for a buy, red for a sell, bigger trades brighter and longer. Each is typed into a short list in the corner with its size and how long ago it happened. | On-chain trades (CoinGecko), read every minute |
-| **Cascades** | When leveraged traders are wiped out, a long run of pings sweeps through the rhoom, a low rumble builds, and the sky breaks into a storm. The line in the corner counts up the dollars wiped. | Open interest across the derivatives market (CoinGecko), every minute |
+| **Cascades** | When leveraged positions close fast in a sharp move (most often liquidations), a long run of pings sweeps through the rhoom, a low rumble builds, and the sky breaks into a storm. The line in the corner counts up the dollars of positions closed. | Open interest across the derivatives market (CoinGecko), every minute |
 | **Live space weather** | A second readout under it (`LIVE SPACE WEATHER QUIET · KP 1.0`, or `G2 STORM · KP 6.3` in a geomagnetic storm) opens a space weather report: the Kp index now in plain words, Kp for the past two days and NOAA's three-day forecast, the solar wind and the sun's X-rays over the last day, and NOAA's storm scales. | NOAA's Space Weather Prediction Center, read every minute |
 | **Storm flashes** | When the market is volatile and Earth's magnetic field is at least active (Kp 4), the aurora flashes from within: silent and intermittent, mostly far and faint, coming more often and closer the stronger the geomagnetic storm. | The market reading and NOAA's Kp, together |
 | **Bitcoin blocks** | About every ten minutes, when Bitcoin finds a block, one gold ping breathes out and lands in the rhoom with its own low bell, and a line is typed in the corner: `BLOCK ◆ 979,961 BTC · 4,565 TX · VIABTC`. Gold is only ever a block; the room's own random pings stay magenta, cyan and violet. | New blocks (mempool.space), checked every minute |
@@ -135,7 +135,7 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
 - **Market weather**: the sky reads the crypto market live from CoinGecko, as ambience and as a quiet
   market report (see below). `server/src/weather.js`, `server/src/index.js` (Reaches, `wx`), `rhooms-room.html`
   (`Wx`, `WxPanel`)
-- **Market pings and cascades** (10 Dec): big BTC, ETH and SOL trades and liquidation cascades, read every minute
+- **Market pings and cascades** (10 Dec): big BTC, ETH and SOL trades and leverage cascades, read every minute
   and played in every open rhoom (see below). `server/src/market.js`, `server/src/index.js` (Comms, `market`),
   `kit/voyage.js` (`Pings.trade`, `Pings.cascade`, and `Pings.ear` for sound only in a hidden tab),
   `rhooms-room.html` (`Market`, `#mkt`)
@@ -262,16 +262,17 @@ the bigger the light and the deeper the sound. Pings come on journeys too, and t
 playing alongside in other colours, so the two are easy to tell apart.
 
 The sound matters as much as the light. While I work, I can hear when something big is happening in the market,
-as it happens. Trade and liquidation sounds let you feel the market in real time, without watching the candles: you
+as it happens. Trade and cascade sounds let you feel the market in real time, without watching the candles: you
 just know when a lot is going on. Rhooms follows that idea, made calm enough to work to. Most of the time during a
 session I'm in another tab, so when the rhoom's tab is hidden the pings keep coming by ear alone: the same glides and
 cascades, no light, and the lines are waiting in the corner when I come back.
 
-When leveraged positions are wiped out across the market, a **cascade** sweeps through the rhoom: a long run of
+When leveraged positions close fast across the market, a **cascade** sweeps through the rhoom: a long run of
 pings, a rumble that builds, a crash of light, and the sky thrown into a storm for a couple of minutes. One line
-tells it: `CASCADE ▼ BTC LONGS LIQUIDATED OI −2.1% 1H $750M WIPED` (or `SQUEEZE ▲`, when it is shorts being wiped
-out as the price runs up). The dollar figure counts up as the pings land: it is how much open interest left the
-market in that hour (open interest is in dollars, so a 2.1% fall on $35B is about $750M).
+tells it: `CASCADE ▼ BTC LONGS CLOSING FAST OI −3.6% 1H $1.2B CLOSED` (or `SQUEEZE ▲`, when shorts are closing as
+the price runs up). The dollar figure counts up as the pings land: it is the positions that closed in that hour, at
+today's price. "Closing fast" rather than "liquidated": the data shows positions closing, not why. In a move this
+sharp most of it is liquidations, but some traders close on their own.
 
 Some people find this distracting, so the room module has a **market reactive** switch (on by default). It turns off
 pings and cascades; the slow market weather in the sky stays.
@@ -315,13 +316,23 @@ All trade calls use `trade_volume_in_usd_greater_than`, so only big trades come 
 #### How a cascade is called
 
 Open interest is the total value of every leveraged futures position open on a coin. When prices move hard,
-positions are force-closed (liquidated) and open interest falls fast while the price keeps running. So a cascade is
-called when, for one coin:
+positions are force-closed (liquidated) and open interest falls fast while the price keeps running.
 
-- open interest has fallen **1.5% or more in the last hour**, and
+CoinGecko gives open interest in dollars, and a falling price shrinks that figure even when nobody closes anything.
+So the price's own effect is taken out first, leaving open interest counted in coins, the positions themselves:
+
+`positions change = (1 + open interest change) / (1 + price change) − 1`
+
+A cascade is called when, for one coin:
+
+- positions have fallen **1.5% or more in the last hour**, and
 - the price has moved **1% or more in the same hour**.
 
-Price down means longs liquidated (`CASCADE ▼`, red); price up means shorts (`SQUEEZE ▲`, green). That coin then
+On 14 Dec, ETH fell 3.2% in an hour and its open interest in dollars fell 1.9%, but its positions had actually grown
+1.3%: a sharp drop, not a cascade, and it is no longer called one. That morning BTC's dollar figure fell 4.6% on a 1%
+price drop: positions down 3.6%, about $1.2B closed, a real cascade.
+
+Price down means longs closing (`CASCADE ▼`, red); price up means shorts (`SQUEEZE ▲`, green). That coin then
 rests for 3 hours. The hour's price move comes from the minute-by-minute prices the server keeps, or from the
 market weather reading until it has an hour of them. Every minute's open interest is logged for two weeks, with each
 cascade called, at [`/market`](https://rhooms.rhooms-server.workers.dev/market), so the line can be tuned on real data.
