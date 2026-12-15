@@ -358,7 +358,7 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 .wxb .wx-now i{font-style:normal;color:var(--live);margin-left:6px}
 .wxb .wx-say{margin:8px 0 0;font:300 9.5px/1.75 var(--mono);letter-spacing:.1em;color:var(--fg2)}
 .wxb .wx-c{list-style:none;margin:14px 0 0;padding:0;border-top:1px solid var(--hair)}
-.wxb .wx-c li{display:grid;grid-template-columns:40px 1fr 64px 64px;align-items:baseline;gap:6px;padding:8px 2px;border-bottom:1px solid var(--hair);
+.wxb .wx-c li{display:grid;grid-template-columns:56px 1fr 64px 64px;align-items:baseline;gap:6px;padding:8px 2px;border-bottom:1px solid var(--hair);
   font-size:9px;letter-spacing:.12em;color:var(--dim);font-variant-numeric:tabular-nums}
 .wxb .wx-c li b{font-weight:400;font-size:10.5px;letter-spacing:.06em;color:var(--fg)}
 .wxb .wx-c li span{text-align:right}
@@ -384,6 +384,7 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
 .wxb .wx-oi{margin:10px 0 0}
 .wxb .wx-oi .lb{display:flex;justify-content:space-between;align-items:baseline;font-size:9px;letter-spacing:.12em;color:var(--dim);font-variant-numeric:tabular-nums}
 .wxb .wx-oi .lb b{font-weight:400;font-size:10.5px;letter-spacing:.06em;color:var(--fg)}
+.wxb .wx-oi .lb>span{white-space:nowrap}
 .wxb .wx-oi .u{color:#8FD8FF} .wxb .wx-oi .d{color:#FF9AA8}
 .wxb .wx-oi canvas{display:block;width:100%;height:44px;margin:4px 0 0;cursor:crosshair;touch-action:pan-y}
 .wxb .wx-ax{display:flex;justify-content:space-between;margin:4px 0 0;font:300 7px/1 var(--mono);letter-spacing:.18em;color:var(--dim);opacity:.7}
@@ -394,6 +395,10 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
   background:rgba(8,12,22,.92);box-shadow:inset 0 0 0 1px var(--hair2);font:300 8px/1.6 var(--mono);letter-spacing:.12em;color:var(--fg2);font-variant-numeric:tabular-nums}
 .wxb .wx-tip b{font-weight:400;color:var(--fg)}
 .wxb .wx-tip[hidden]{display:none}
+/* 16 Dec: each coin's logo beside its ticker (self-hosted, from CoinGecko's coin images); the networks' titles in full white */
+.wxb .wx-tk{display:inline-flex;align-items:center;gap:6px}
+.wxb .wx-tk img{width:12px;height:12px;border-radius:50%;flex:none;transform:translateY(-.5px)}
+.wxb #wxNet .wx-sh span:first-child{color:var(--fg)}
 .wxb #wxCg{flex-wrap:nowrap;white-space:nowrap;letter-spacing:.14em}
 #nav .wx .nk,#nav .wx .nv{cursor:pointer}
 /* 10 Dec: in a restless or stormy market the arrow of the conditions row takes the market's colour (green up, red down) */
@@ -3363,7 +3368,7 @@ const WxPanel=(()=>{
       list.innerHTML=''; rows=[];
       for(const s of have){
         const S=D[s], l=S.last, el=document.createElement('div'); el.className='wx-oi';
-        el.innerHTML='<div class="lb"><b>'+s+'</b><span><span class="'+(Math.round(l.v*10)>0?'u':Math.round(l.v*10)<0?'d':'')+'">oi '+p1(l.v)+' '+S.from+'</span> · <span class="'+(l.h1!=null&&l.h1<=LINE?'d':'')+'">'+p1(l.h1)+' 1h</span></span></div><canvas></canvas>';
+        el.innerHTML='<div class="lb"><b class="wx-tk">'+coinImg(s)+s+'</b><span><span class="'+(Math.round(l.v*10)>0?'u':Math.round(l.v*10)<0?'d':'')+'">oi '+p1(l.v)+' '+S.from+'</span> · <span class="'+(l.h1!=null&&l.h1<=LINE?'d':'')+'">'+p1(l.h1)+' 1h</span></span></div><canvas></canvas>';
         list.appendChild(el);
         const cv=el.querySelector('canvas'), R={cv,cx:cv.getContext('2d'),S,s,hover:null,lo,hi,t0,t1};
         rows.push(R);
@@ -3413,6 +3418,7 @@ const WxPanel=(()=>{
     return {tick,redraw(){ rows.forEach(draw); }};
   })();
   const pct=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%';
+  function coinImg(sym){ return /^(BTC|ETH|SOL)$/.test(sym)?'<img src="/assets/coin-'+sym.toLowerCase()+'.png?v=1" alt="">':''; }
   const usd=v=>'$'+(v>=1000?Math.round(v).toLocaleString('en-US'):v>=1?v.toFixed(2):v.toPrecision(3));
   const ARW={up:'↑',down:'↓',level:'→'};
   const MKT={calm:'calm',restless:'restless',storm:'volatile'};   /* 12 Dec: "storm" is the space weather's word; the market's is volatile */
@@ -3437,7 +3443,7 @@ const WxPanel=(()=>{
       '<p class="wx-at">'+(d.sim?'lab · simulated':'read '+(ago<1?'just now':ago+' min ago')+' · every 5 minutes')+'</p>'+
       '<p class="wx-say">'+says(d)+'</p>'+
       (d.coins&&d.coins.length?'<ul class="wx-c"><li class="hd"><span style="text-align:left">coin</span><span style="text-align:left">price</span><span>1h</span><span>24h</span></li>'+
-        d.coins.map(c=>'<li><b>'+c.sym+'</b><b>'+usd(c.price)+'</b><span class="'+(c.h1>0?'u':c.h1<0?'d':'')+'">'+pct(c.h1)+'</span><span class="'+(c.h24>0?'u':c.h24<0?'d':'')+'">'+pct(c.h24)+'</span></li>').join('')+'</ul>':'');
+        d.coins.map(c=>'<li><b class="wx-tk">'+coinImg(c.sym)+c.sym+'</b><b>'+usd(c.price)+'</b><span class="'+(c.h1>0?'u':c.h1<0?'d':'')+'">'+pct(c.h1)+'</span><span class="'+(c.h24>0?'u':c.h24<0?'d':'')+'">'+pct(c.h24)+'</span></li>').join('')+'</ul>':'');
     cgEl.hidden=false; Oi.tick();
   }
   function set(v){
