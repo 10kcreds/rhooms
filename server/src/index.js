@@ -9,7 +9,7 @@ import { auth, details, readPass, rhoomsOf, isWallet } from "./wallet.js";
 import { mint } from "./mint.js";
 import { pay } from "./pay.js";
 import { weather, fetchReading, WX_KEEP_MS } from "./weather.js";
-import { readMarket, EVERY_MS } from "./market.js";
+import { readMarket, readOI, EVERY_MS } from "./market.js";
 import { readChain } from "./chain.js";
 import { readSpace } from "./spacewx.js";
 import { readNets, netsView } from "./nets.js";
@@ -192,6 +192,8 @@ export class Comms extends DurableObject {
     const st = this.ctx.storage, now = Date.now();
     let t = (await st.get("countDue")) || Infinity;
     if (this.feeds() && this.ctx.getWebSockets().length) t = Math.min(t, (await st.get("mkDue")) || now);
+    /* 15 Dec: with no rhoom open, open interest alone every 5 minutes, so the report's day has no gaps */
+    else if (this.feeds() && this.env.COINGECKO_KEY) t = Math.min(t, (await st.get("oiDue")) || now);
     if (t === Infinity) return;
     const cur = await st.getAlarm();
     if (cur == null || cur > t) await st.setAlarm(Math.max(t, now + 50));
@@ -203,6 +205,9 @@ export class Comms extends DurableObject {
     if (this.feeds() && this.ctx.getWebSockets().length && now >= ((await st.get("mkDue")) || 0) - 100) {
       await st.put("mkDue", now + EVERY_MS);
       await Promise.all([this.env.COINGECKO_KEY ? this.market() : null, this.env.SOLANA_RPC ? this.chain() : null, this.space(), this.nets()]);
+    } else if (this.feeds() && this.env.COINGECKO_KEY && !this.ctx.getWebSockets().length && now >= ((await st.get("oiDue")) || 0) - 100) {
+      await st.put("oiDue", now + OI_QUIET_MS);
+      await this.oiQuiet();
     }
     await this.plan();
   }
@@ -238,6 +243,13 @@ export class Comms extends DurableObject {
       if (r.cascade) this.sql.exec("INSERT INTO mk_casc VALUES (?, ?, ?, ?, ?)", now, r.cascade.sym, r.cascade.side, r.cascade.oi, r.cascade.move);
       await this.prune("mk", "mk_log", now);
     } catch (e) { console.error("market:", e && e.message); }
+  }
+  async oiQuiet() {
+    try {
+      const now = Date.now(), rows = await readOI(this.env);
+      for (const x of rows) this.sql.exec("INSERT INTO mk_log VALUES (?, ?, ?, ?, ?)", now, x.sym, x.price, x.oi, x.oi1h);
+      await this.prune("mk", "mk_log", now);
+    } catch (e) { console.error("oi quiet:", e && e.message); }
   }
   /* ---- the Solana pulse (11 Dec 2026, src/chain.js): how busy the chain is against its last six hours ---- */
   async chain() {
@@ -452,6 +464,7 @@ export class Comms extends DurableObject {
 const LYMIN = 0.02;
 const FIRST_CAP = 200;        /* a voyage arriving for the first time: no more than this */
 const TOP = 100;
+const OI_QUIET_MS = 5 * 60 * 1000;   /* open interest's read with no rhoom open (one CoinGecko call) */
 const SAVE_HELD = 5 * 60 * 1000;   /* how long a wallet's rhooms are trusted before the chain is asked again */
 const SAVE_MAX = 1800000;          /* a saved rhoom, packed (a row may hold 2 MB; a long voyage packs well under one) */
 const json = (o, status) => new Response(JSON.stringify(o), {

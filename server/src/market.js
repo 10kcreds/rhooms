@@ -142,3 +142,18 @@ export async function readMarket(env, st, wxCoins) {
   }
   return { trades: fresh, cascade, rows };
 }
+
+/* 15 Dec: open interest alone, for when no rhoom is open. The minute's full read (trades, cascades) pauses then, which
+   left the open interest log with hours of gaps; this one call every 5 minutes keeps the market report's day whole.
+   Rows as readMarket gives them: { sym, price, oi, oi1h } */
+export async function readOI(env) {
+  const under = await get(env, CG + "/derivatives/underlyings");
+  const rows = [];
+  for (const r of Array.isArray(under) ? under : []) {
+    const sym = UNDER[r.id]; if (!sym) continue;
+    const price = Number(r.current_price), oi1h = Number(r.open_interest_change_percentage_1h);
+    if (!(price > 0)) continue;
+    rows.push({ sym, price, oi: Number(r.open_interest) || 0, oi1h: isFinite(oi1h) ? oi1h : null });
+  }
+  return rows;
+}

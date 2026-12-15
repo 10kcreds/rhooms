@@ -394,6 +394,7 @@ body{margin:0;background:var(--void);color:var(--fg);font-family:var(--disp);ove
   background:rgba(8,12,22,.92);box-shadow:inset 0 0 0 1px var(--hair2);font:300 8px/1.6 var(--mono);letter-spacing:.12em;color:var(--fg2);font-variant-numeric:tabular-nums}
 .wxb .wx-tip b{font-weight:400;color:var(--fg)}
 .wxb .wx-tip[hidden]{display:none}
+.wxb #wxCg{flex-wrap:nowrap;white-space:nowrap;letter-spacing:.14em}
 #nav .wx .nk,#nav .wx .nv{cursor:pointer}
 /* 10 Dec: in a restless or stormy market the arrow of the conditions row takes the market's colour (green up, red down) */
 #nav .wx u.up,#nav .wx u.down{font-size:10px;transition:color 2s}
@@ -3248,10 +3249,9 @@ const WxPanel=(()=>{
     '<div class="wx-sol" id="wxOi" hidden><p class="wx-sh"><span>open interest · positions</span><span>last 24 hours</span></p><div class="wx-oirows"></div>'+
       '<div class="wx-ax"><span>24h ago</span><span>12h</span><span>now</span></div>'+
       '<div class="wx-key"><span><i></i>cascade ▼</span><span><i class="b"></i>squeeze ▲</span></div>'+
-      '<p class="wx-nsrc">positions: open interest counted in coins, the price\'s own effect taken out. the hour turns red past the cascade line (−1.5%)</p>'+
-      '<p class="wx-nsrc wx-gap" hidden>a break in a line: no rhoom was open, so the market was not read</p>'+
+
       '<div class="wx-tip" hidden></div></div>'+
-    '<p class="cg" id="wxCg" hidden>market price and open interest data powered by <a class="cgl" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">'+
+    '<p class="cg" id="wxCg" hidden>market price / oi data powered by <a class="cgl" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">'+
       '<img class="cgi" src="/assets/cg-symbol.svg?v=1" alt=""><img class="cgw" src="/assets/cg-wordmark.png?v=1" alt="CoinGecko"></a></p>'+
     '<div id="wxNet" hidden>'+
     NETS.map(([k,n])=>'<div class="wx-sol" id="nr-'+k+'" hidden><p class="wx-sh"><span>'+n+' network</span><span>last 6 hours</span></p>'+
@@ -3350,15 +3350,13 @@ const WxPanel=(()=>{
         day.forEach(r=>r.v=(r.q/day[0].q-1)*100);
         /* the log only runs while a rhoom is open: if its first reading in the day is later than a day ago, say from when */
         out[s]={pts:day,last:day[day.length-1],casc:(d.casc||[]).filter(c=>c.sym===s&&c.t>=cut),
-          from:day[0].t-(Date.now()-24*3600e3)>45*60e3?'since '+hm(day[0].t):'24h',
-          gap:day.some((r,i)=>i&&r.t-day[i-1].t>60*60e3)};
+          from:day[0].t-(Date.now()-24*3600e3)>45*60e3?'since '+hm(day[0].t):'24h'};
       }
       return out;
     }
     function build(d){
       const D=derive(d), have=SYMS.filter(s=>D[s]);
       box.hidden=!have.length; tip.hidden=true; if(!have.length) return;
-      box.querySelector('.wx-gap').hidden=!have.some(s=>D[s].gap);
       const vs=have.flatMap(s=>D[s].pts.map(r=>r.v)); let lo=Math.min(0,...vs), hi=Math.max(0,...vs);
       const pad=(hi-lo)*0.12||0.5; lo-=pad; hi+=pad;
       const t1=Date.now(), t0=t1-24*3600e3;
@@ -3384,10 +3382,11 @@ const WxPanel=(()=>{
       const X=t=>2+(t-t0)/(t1-t0)*(w-6), Y=v=>3+(hi-v)/(hi-lo)*(h-6), pts=S.pts;
       cx.lineWidth=1; cx.strokeStyle='rgba(168,205,255,.16)'; cx.beginPath(); cx.moveTo(0,Math.round(Y(0))+.5); cx.lineTo(w,Math.round(Y(0))+.5); cx.stroke();
       cx.lineJoin='round'; cx.lineCap='round'; cx.lineWidth=1.5; cx.strokeStyle='rgba(169,182,198,.85)';
+      /* where nothing was read (before 15 Dec the log paused with no rhoom open), the readings either side are joined
+         by a faint dashed line: one line to follow, and the hover only ever lands on real readings */
       cx.beginPath(); pts.forEach((r,i)=>{ const gap=!i||r.t-pts[i-1].t>STEP*1.6; gap?cx.moveTo(X(r.t),Y(r.v)):cx.lineTo(X(r.t),Y(r.v)); }); cx.stroke();
-      /* a reading with a break on both sides is a line of one point: drawn as a dot, so nothing read is hidden */
-      cx.fillStyle='rgba(169,182,198,.85)';
-      pts.forEach((r,i)=>{ if((!i||r.t-pts[i-1].t>STEP*1.6)&&(i===pts.length-1||pts[i+1].t-r.t>STEP*1.6)){ cx.beginPath(); cx.arc(X(r.t),Y(r.v),1.3,0,6.2832); cx.fill(); } });
+      cx.save(); cx.setLineDash([2,4]); cx.lineWidth=1; cx.strokeStyle='rgba(169,182,198,.4)'; cx.beginPath();
+      pts.forEach((r,i)=>{ if(i&&r.t-pts[i-1].t>STEP*1.6){ cx.moveTo(X(pts[i-1].t),Y(pts[i-1].v)); cx.lineTo(X(r.t),Y(r.v)); } }); cx.stroke(); cx.restore();
       const l=S.last; cx.fillStyle='#E9EFF7'; cx.beginPath(); cx.arc(X(l.t),Y(l.v),2,0,6.2832); cx.fill();
       for(const c of S.casc){ const r=pts.reduce((a,b)=>Math.abs(b.t-c.t)<Math.abs(a.t-c.t)?b:a);
         cx.fillStyle='#070b16'; cx.beginPath(); cx.arc(X(c.t),Y(r.v),5,0,6.2832); cx.fill();
