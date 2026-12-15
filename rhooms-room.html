@@ -3249,6 +3249,7 @@ const WxPanel=(()=>{
       '<div class="wx-ax"><span>24h ago</span><span>12h</span><span>now</span></div>'+
       '<div class="wx-key"><span><i></i>cascade ▼</span><span><i class="b"></i>squeeze ▲</span></div>'+
       '<p class="wx-nsrc">positions: open interest counted in coins, the price\'s own effect taken out. the hour turns red past the cascade line (−1.5%)</p>'+
+      '<p class="wx-nsrc wx-gap" hidden>a break in a line: no rhoom was open, so the market was not read</p>'+
       '<div class="wx-tip" hidden></div></div>'+
     '<p class="cg" id="wxCg" hidden>market price and open interest data powered by <a class="cgl" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">'+
       '<img class="cgi" src="/assets/cg-symbol.svg?v=1" alt=""><img class="cgw" src="/assets/cg-wordmark.png?v=1" alt="CoinGecko"></a></p>'+
@@ -3347,20 +3348,24 @@ const WxPanel=(()=>{
           r.h1=(b&&r.t-b.t<=70*60e3&&r.oi1h!=null)?((1+r.oi1h/100)/(r.p/b.p)-1)*100:null; });
         const day=all.filter(r=>r.t>=cut); if(day.length<2) continue;
         day.forEach(r=>r.v=(r.q/day[0].q-1)*100);
-        out[s]={pts:day,last:day[day.length-1],casc:(d.casc||[]).filter(c=>c.sym===s&&c.t>=cut)};
+        /* the log only runs while a rhoom is open: if its first reading in the day is later than a day ago, say from when */
+        out[s]={pts:day,last:day[day.length-1],casc:(d.casc||[]).filter(c=>c.sym===s&&c.t>=cut),
+          from:day[0].t-(Date.now()-24*3600e3)>45*60e3?'since '+hm(day[0].t):'24h',
+          gap:day.some((r,i)=>i&&r.t-day[i-1].t>60*60e3)};
       }
       return out;
     }
     function build(d){
       const D=derive(d), have=SYMS.filter(s=>D[s]);
       box.hidden=!have.length; tip.hidden=true; if(!have.length) return;
+      box.querySelector('.wx-gap').hidden=!have.some(s=>D[s].gap);
       const vs=have.flatMap(s=>D[s].pts.map(r=>r.v)); let lo=Math.min(0,...vs), hi=Math.max(0,...vs);
       const pad=(hi-lo)*0.12||0.5; lo-=pad; hi+=pad;
       const t1=Date.now(), t0=t1-24*3600e3;
       list.innerHTML=''; rows=[];
       for(const s of have){
         const S=D[s], l=S.last, el=document.createElement('div'); el.className='wx-oi';
-        el.innerHTML='<div class="lb"><b>'+s+'</b><span><span class="'+(Math.round(l.v*10)>0?'u':Math.round(l.v*10)<0?'d':'')+'">oi '+p1(l.v)+' 24h</span> · <span class="'+(l.h1!=null&&l.h1<=LINE?'d':'')+'">'+p1(l.h1)+' 1h</span></span></div><canvas></canvas>';
+        el.innerHTML='<div class="lb"><b>'+s+'</b><span><span class="'+(Math.round(l.v*10)>0?'u':Math.round(l.v*10)<0?'d':'')+'">oi '+p1(l.v)+' '+S.from+'</span> · <span class="'+(l.h1!=null&&l.h1<=LINE?'d':'')+'">'+p1(l.h1)+' 1h</span></span></div><canvas></canvas>';
         list.appendChild(el);
         const cv=el.querySelector('canvas'), R={cv,cx:cv.getContext('2d'),S,s,hover:null,lo,hi,t0,t1};
         rows.push(R);
@@ -3380,6 +3385,9 @@ const WxPanel=(()=>{
       cx.lineWidth=1; cx.strokeStyle='rgba(168,205,255,.16)'; cx.beginPath(); cx.moveTo(0,Math.round(Y(0))+.5); cx.lineTo(w,Math.round(Y(0))+.5); cx.stroke();
       cx.lineJoin='round'; cx.lineCap='round'; cx.lineWidth=1.5; cx.strokeStyle='rgba(169,182,198,.85)';
       cx.beginPath(); pts.forEach((r,i)=>{ const gap=!i||r.t-pts[i-1].t>STEP*1.6; gap?cx.moveTo(X(r.t),Y(r.v)):cx.lineTo(X(r.t),Y(r.v)); }); cx.stroke();
+      /* a reading with a break on both sides is a line of one point: drawn as a dot, so nothing read is hidden */
+      cx.fillStyle='rgba(169,182,198,.85)';
+      pts.forEach((r,i)=>{ if((!i||r.t-pts[i-1].t>STEP*1.6)&&(i===pts.length-1||pts[i+1].t-r.t>STEP*1.6)){ cx.beginPath(); cx.arc(X(r.t),Y(r.v),1.3,0,6.2832); cx.fill(); } });
       const l=S.last; cx.fillStyle='#E9EFF7'; cx.beginPath(); cx.arc(X(l.t),Y(l.v),2,0,6.2832); cx.fill();
       for(const c of S.casc){ const r=pts.reduce((a,b)=>Math.abs(b.t-c.t)<Math.abs(a.t-c.t)?b:a);
         cx.fillStyle='#070b16'; cx.beginPath(); cx.arc(X(c.t),Y(r.v),5,0,6.2832); cx.fill();
@@ -3390,7 +3398,7 @@ const WxPanel=(()=>{
     }
     function say(R){
       const r=R.hover, c=R.S.casc.find(c=>Math.abs(c.t-r.t)<=STEP/2);
-      tip.innerHTML='<b>'+R.s+' · '+hm(r.t)+'</b><br>positions '+p1(r.v)+' since 24h ago<br>'+p1(r.h1)+' in the hour<br>open interest '+big(r.oi)+'<br>price '+pr(r.p)+
+      tip.innerHTML='<b>'+R.s+' · '+hm(r.t)+'</b><br>positions '+p1(r.v)+' '+(R.S.from==='24h'?'since 24h ago':R.S.from)+'<br>'+p1(r.h1)+' in the hour<br>open interest '+big(r.oi)+'<br>price '+pr(r.p)+
         (c?'<br><b style="color:'+(c.side==='sell'?SELL:BUY)+'">'+(c.side==='sell'?'cascade ▼ longs':'squeeze ▲ shorts')+' · oi '+p1(c.pos)+'</b>':'');
       tip.hidden=false;
       const bb=box.getBoundingClientRect(), cb=R.cv.getBoundingClientRect(), x=cb.left-bb.left+(r.t-R.t0)/(R.t1-R.t0)*cb.width;
