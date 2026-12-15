@@ -339,7 +339,8 @@ price drop: positions down 3.6%, about $1.2B closed, a real cascade.
 
 Price down means longs closing (`CASCADE ▼`, red); price up means shorts (`SQUEEZE ▲`, green). That coin then
 rests for 3 hours. The hour's price move comes from the minute-by-minute prices the server keeps, or from the
-market weather reading until it has an hour of them. Every minute's open interest is logged for two weeks, with each
+market weather reading until it has an hour of them. Open interest is logged for two weeks (every minute while a rhoom
+is open, every 5 minutes when none is), with each
 cascade called, at [`/market`](https://rhooms.rhooms-server.workers.dev/market), so the line can be tuned on real data.
 
 The same log is drawn in the market report, under the coins: each coin's positions over the last 24 hours, so you
