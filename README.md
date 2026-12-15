@@ -152,6 +152,11 @@ last pre-hackathon deploy on 13 Nov 2026 (version 51b45800); that version has no
   in every rhoom as one gold ping with its own bell and a line in the corner. `server/src/nets.js`,
   `server/src/index.js` (Comms, `nets`), `kit/voyage.js` (`Pings.block`, `Snd.toll`), `rhooms-room.html`
   (`WxPanel`, `Market.block`)
+- **Open interest in the market report** (15 Dec): under the coins, each coin's leveraged positions over the last
+  24 hours (open interest counted in coins, the price's own effect taken out), on one scale for BTC, ETH and SOL, with
+  the hour's change beside it (red past the cascade line) and each cascade as a dot. Read from
+  [`/oi`](https://rhooms.rhooms-server.workers.dev/oi), the server's own minute log in 15-minute steps.
+  `server/src/index.js` (Comms, `oiDay`), `rhooms-room.html` (`WxPanel`, `Oi`)
 - **Coming next, not in this submission:** your Solana NFT collections shown inside your rhoom.
 
 ## How Coingecko API is used
@@ -336,6 +341,11 @@ Price down means longs closing (`CASCADE ▼`, red); price up means shorts (`SQU
 rests for 3 hours. The hour's price move comes from the minute-by-minute prices the server keeps, or from the
 market weather reading until it has an hour of them. Every minute's open interest is logged for two weeks, with each
 cascade called, at [`/market`](https://rhooms.rhooms-server.workers.dev/market), so the line can be tuned on real data.
+
+The same log is drawn in the market report, under the coins: each coin's positions over the last 24 hours, so you
+can see leverage build through the day and the cliff when it is flushed, with the hour's change beside it, red once
+it passes the cascade line. It reads [`/oi`](https://rhooms.rhooms-server.workers.dev/oi), worked out at most every
+15 minutes, so a full day of chart costs the server one stored row, and CoinGecko nothing extra.
 
 #### One feed for everyone
 

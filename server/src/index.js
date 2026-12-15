@@ -49,7 +49,7 @@ function guard(env, url) {
 function limited(req, env, url) {
   const p = url.pathname, post = req.method === "POST";
   const cost = p.startsWith("/pay/") || p === "/mint/tx" || p === "/auth/verify" || p === "/auth/refresh";
-  const hot = p === "/market" || p === "/csp-report" || p === "/reaches" || p === "/titans" || p.startsWith("/save/") || (p === "/beacons" && post) || /^\/rhoom\/\d+\.json$/.test(p);
+  const hot = p === "/market" || p === "/oi" || p === "/csp-report" || p === "/reaches" || p === "/titans" || p.startsWith("/save/") || (p === "/beacons" && post) || /^\/rhoom\/\d+\.json$/.test(p);
   const rl = cost ? env.RL_COST : hot ? env.RL_HOT : null;
   if (!rl) return null;
   const ip = req.headers.get("cf-connecting-ip") || "anon";
@@ -69,6 +69,8 @@ export default {
       return Response.redirect(url.origin + "/", 301);
     /* what the market feed has been seeing: open interest by the minute and the cascades it called (for tuning) */
     if (url.pathname === "/market") return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
+    /* 14 Dec: open interest over the last day, in 15-minute steps, for the market report's charts */
+    if (url.pathname === "/oi") return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
     /* what the content security policy stopped (or would have): browsers post here; reading needs the key */
     if (url.pathname === "/csp-report") return env.COMMS.get(env.COMMS.idFromName("all")).fetch(req);
     if (url.pathname === "/comms") {
@@ -152,6 +154,7 @@ export class Comms extends DurableObject {
   async fetch(req) {
     const path = new URL(req.url).pathname;
     if (path === "/market") return await this.marketLog();
+    if (path === "/oi") return await this.oiDay();
     if (path === "/csp-report") return await this.cspReport(req);
     /* from Reaches only (the worker never sends /titan here): a titan's first rhoom, told to everyone */
     if (path === "/titan" && req.method === "POST") {
@@ -320,6 +323,27 @@ export class Comms extends DurableObject {
     if (!D || now - D.at > 15 * 60e3) { D = Object.assign({ at: now }, this.marketDay()); await st.put("mlogD", D); }
     return new Response(JSON.stringify({ week: W.per, today: D.today, cascades: D.casc, chain: { last: D.last, days: W.days }, at: { week: W.at, day: D.at } }),
       { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } });
+  }
+  /* 14 Dec: open interest over the last day for the market report: per coin, the last minute of each 15-minute step
+     (price, open interest in dollars, CoinGecko's 1h change), 25 hours so the oldest point has an hour behind it.
+     About 4,500 rows to work out, so like /market it is worked out at most every 15 minutes and kept as one row.
+     Cascades come with pos: how far positions fell, the price's own effect taken out. Before the 14 Dec fix the log
+     kept the dollar change, so those are adjusted here; since then it keeps positions already. */
+  async oiDay() {
+    const st = this.ctx.storage, now = Date.now();
+    let O = await st.get("mlogO");
+    if (!O || now - O.at > 15 * 60e3) {
+      const since = now - 25 * 3600e3, FIX = Date.UTC(2026, 11, 14, 23, 12);
+      const rows = this.sql.exec("SELECT sym, CAST(t / 900000 AS INTEGER) AS b, MAX(t) AS t, price, oi, oi1h FROM mk_log WHERE t > ? GROUP BY sym, b ORDER BY b", since).toArray();
+      const coins = {};
+      for (const r of rows) (coins[r.sym] = coins[r.sym] || []).push([r.t, r.price, Math.round(r.oi), r.oi1h == null ? null : Math.round(r.oi1h * 100) / 100]);
+      const casc = this.sql.exec("SELECT t, sym, side, oi1h, move FROM mk_casc WHERE t > ? ORDER BY t", since).toArray().map(c => ({
+        t: c.t, sym: c.sym, side: c.side, move: c.move,
+        pos: Math.round((c.t < FIX ? ((1 + c.oi1h / 100) / (1 + c.move / 100) - 1) * 100 : c.oi1h) * 10) / 10 }))
+        .filter(c => c.pos <= -1.5);   /* only the ones the fixed rule calls a cascade (its line, OI_DROP in market.js) */
+      O = { at: now, coins, casc }; await st.put("mlogO", O);
+    }
+    return new Response(JSON.stringify(O), { headers: Object.assign({ "content-type": "application/json", "cache-control": "public, max-age=300" }, CORS) });
   }
   marketDay() {
     const day = Date.now() - 864e5;
